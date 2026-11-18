@@ -16,7 +16,7 @@ export default function PlaylistClient() {
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    supabase.from('playlists').select('id,title,description,published').eq('id', id).maybeSingle().then(({ data }) => setPl(data))
+    supabase.from('playlists').select('id,title,description,published,updated_at').eq('id', id).maybeSingle().then(({ data }) => setPl(data))
     supabase.from('playlist_songs').select('position,songs(id,title,owner_id,cover_key,audio_key,profiles(display_name))')
       .eq('playlist_id', id).order('position')
       .then(({ data }) => setSongs((data || []).map((r) => r.songs).filter((s) => s && s.audio_key)))
@@ -31,8 +31,9 @@ export default function PlaylistClient() {
     for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]] }
     player.playQueue(t, 0)
   }
-  const share = () => window.open('https://wa.me/?text=' + encodeURIComponent(pl.title + ' on LWEL Music Hub ' + window.location.href))
-  const copy = async () => { try { await navigator.clipboard.writeText(window.location.href); setCopied(true) } catch (e) {} }
+  const shareUrl = () => window.location.origin + '/playlist/' + id + '?v=' + (pl.updated_at ? Date.parse(pl.updated_at) : 0)
+  const share = () => window.open('https://wa.me/?text=' + encodeURIComponent(pl.title + ' on LWEL Music Hub ' + shareUrl()))
+  const copy = async () => { try { await navigator.clipboard.writeText(shareUrl()); setCopied(true) } catch (e) {} }
 
   return (
     <>

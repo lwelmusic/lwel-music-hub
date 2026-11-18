@@ -1,6 +1,9 @@
 import { supabase } from '../../../lib/supabase'
 import SongClient from './SongClient'
 
+export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
+
 export async function generateMetadata({ params }) {
   try {
     const { data: s } = await supabase.from('songs').select('title,description,cover_key,profiles(display_name)')

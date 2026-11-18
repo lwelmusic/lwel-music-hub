@@ -1,6 +1,9 @@
 import { supabase } from '../../../lib/supabase'
 import ArtistClient from './ArtistClient'
 
+export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
+
 export async function generateMetadata({ params }) {
   try {
     const { data: p } = await supabase.from('profiles').select('display_name,bio,avatar_url').eq('id', params.id).maybeSingle()

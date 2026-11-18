@@ -649,6 +649,7 @@ function PlaylistEditor({ playlist, onDone }) {
       .then(({ data }) => setItems((data || []).filter((x) => x.songs)))
   }, [playlist.id])
   useEffect(() => { loadItems() }, [loadItems])
+  const touch = () => supabase.from('playlists').update({ updated_at: new Date().toISOString() }).eq('id', playlist.id).then(() => {})
   const upd = (sid, pos) => supabase.from('playlist_songs').update({ position: pos }).eq('playlist_id', playlist.id).eq('song_id', sid)
 
   async function saveInfo(e) {
@@ -666,18 +667,18 @@ function PlaylistEditor({ playlist, onDone }) {
   async function add(s) {
     const pos = (items || []).reduce((m, x) => Math.max(m, x.position), 0) + 1
     const { error } = await supabase.from('playlist_songs').insert({ playlist_id: playlist.id, song_id: s.id, position: pos })
-    if (error) setMsg(error.message); else loadItems()
+    if (error) setMsg(error.message); else { touch(); loadItems() }
   }
   async function move(i, d) {
     const a = items[i], b = items[i + d]
     if (!b) return
     await upd(a.songs.id, b.position)
     await upd(b.songs.id, a.position)
-    loadItems()
+    touch(); loadItems()
   }
   async function remove(s) {
     await supabase.from('playlist_songs').delete().eq('playlist_id', playlist.id).eq('song_id', s.id)
-    loadItems()
+    touch(); loadItems()
   }
   const inList = (id) => (items || []).some((x) => x.songs.id === id)
 
