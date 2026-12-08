@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
+import { uploadFile, friendlyError } from '../../lib/media'
 
 async function toSquareJpeg(file, size = 600) {
   const bmp = await createImageBitmap(file)
@@ -39,6 +40,7 @@ export default function Upload() {
   const [cover, setCover] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState(0)
   const [done, setDone] = useState(null)
   const [auto, setAuto] = useState(true)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -69,13 +71,11 @@ export default function Upload() {
       await checkAudio(audio)
       const id = crypto.randomUUID()
       audioKey = `${uid}/${id}.mp3`
-      const up = await supabase.storage.from('audio').upload(audioKey, audio, { contentType: 'audio/mpeg' })
-      if (up.error) throw up.error
+      await uploadFile('audio', audioKey, audio, 'audio/mpeg', setProgress)
       if (cover) {
         const blob = await toSquareJpeg(cover)
         coverKey = `${uid}/${id}.jpg`
-        const cu = await supabase.storage.from('covers').upload(coverKey, blob, { contentType: 'image/jpeg' })
-        if (cu.error) throw cu.error
+        await uploadFile('covers', coverKey, blob, 'image/jpeg')
       }
       const { error } = await supabase.from('songs').insert({
         id, owner_id: uid, title: f.title.trim(), category_id: f.category_id || null, language: f.language || null,
@@ -88,7 +88,7 @@ export default function Upload() {
     } catch (x) {
       if (audioKey) await supabase.storage.from('audio').remove([audioKey])
       if (coverKey) await supabase.storage.from('covers').remove([coverKey])
-      setErr(x.message || 'Upload failed. Please try again.')
+      setErr(friendlyError(x))
     } finally {
       setBusy(false)
     }
@@ -128,7 +128,8 @@ export default function Upload() {
             <span>I confirm that I own this song or have permission to upload and share it, including the recording, music, lyrics, arrangement and artwork. I accept the <Link className="link" href="/p/contributor-agreement" target="_blank">Contributor agreement</Link>.</span>
           </label>
           {err && <p className="error" role="alert">{err}</p>}
-          <button className="btn" disabled={busy}>{busy ? 'Uploading… please keep this page open' : 'Send for review'}</button>
+          <button className="btn" disabled={busy}>{busy ? (progress > 0 && progress < 100 ? `Uploading… ${progress}%` : 'Saving… please keep this page open') : 'Send for review'}</button>
+          {busy && progress > 0 && progress < 100 && <div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: progress + '%' }} /></div>}
         </form>
       )}
     </div>

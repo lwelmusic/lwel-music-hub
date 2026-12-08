@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import PasswordInput from '../../components/PasswordInput'
 import Avatar from '../../components/Avatar'
-import { toSquareJpeg, checkAudio } from '../../lib/media'
+import { toSquareJpeg, checkAudio, uploadFile, friendlyError } from '../../lib/media'
 import { normalizePhone } from '../../lib/phone'
 import StatsChart from '../../components/StatsChart'
 import { DEFAULTS, PAGES } from '../../lib/defaults'
@@ -402,6 +402,7 @@ function SongForm({ me, song, owner, onDone }) {
   const [rights, setRights] = useState(editing)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState(0)
   useEffect(() => {
     supabase.from('categories').select('*').order('name').then(({ data }) => setCats(data || []))
     supabase.from('profiles').select('id,display_name,role').neq('role', 'admin').order('display_name').then(({ data }) => setArtists(data || []))
@@ -423,8 +424,7 @@ function SongForm({ me, song, owner, onDone }) {
       if (audio) {
         await checkAudio(audio)
         const key = `${f.owner_id}/${id}-${Date.now()}.mp3`
-        const up = await supabase.storage.from('audio').upload(key, audio, { contentType: 'audio/mpeg' })
-        if (up.error) throw up.error
+        await uploadFile('audio', key, audio, 'audio/mpeg', setProgress)
         uploaded.push(['audio', key])
         if (audioKey) old.push(['audio', audioKey])
         audioKey = key
@@ -432,8 +432,7 @@ function SongForm({ me, song, owner, onDone }) {
       if (cover) {
         const blob = await toSquareJpeg(cover)
         const key = `${f.owner_id}/${id}-${Date.now()}.jpg`
-        const up = await supabase.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' })
-        if (up.error) throw up.error
+        await uploadFile('covers', key, blob, 'image/jpeg')
         uploaded.push(['covers', key])
         if (coverKey) old.push(['covers', coverKey])
         coverKey = key
@@ -452,7 +451,7 @@ function SongForm({ me, song, owner, onDone }) {
       onDone()
     } catch (x) {
       for (const [bucket, key] of uploaded) await supabase.storage.from(bucket).remove([key])
-      setErr(x.message || 'Could not save.')
+      setErr(friendlyError(x))
     } finally {
       setBusy(false)
     }
@@ -486,7 +485,7 @@ function SongForm({ me, song, owner, onDone }) {
           <span>I confirm that the artist has given LWEL permission to publish this song, and that they accepted the Contributor agreement.</span></label>
       )}
       {err && <p className="error" role="alert">{err}</p>}
-      <div className="acts"><button className="btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Upload and save'}</button><button type="button" className="btn ghost" onClick={onDone}>Cancel</button></div>
+      <div className="acts"><button className="btn" disabled={busy}>{busy ? (progress > 0 && progress < 100 ? `Uploading… ${progress}%` : 'Saving…') : editing ? 'Save changes' : 'Upload and save'}</button><button type="button" className="btn ghost" onClick={onDone}>Cancel</button></div>
     </form>
   )
 }

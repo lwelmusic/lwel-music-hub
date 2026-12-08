@@ -214,3 +214,5 @@ body.hasplayer{padding-bottom:132px}
 .qbtn{min-width:40px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer;font-size:16px}
 .qbtn:disabled{opacity:.3;cursor:default}
 .qbtn.danger{color:#ff8a8a}
+.progress{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .3s}

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '../../../../lib/supabase'
+import { uploadFile, friendlyError } from '../../../../lib/media'
 
 async function toSquareJpeg(file, size = 600) {
   const bmp = await createImageBitmap(file)
@@ -49,8 +50,7 @@ export default function EditSong() {
       if (cover) {
         const blob = await toSquareJpeg(cover)
         const key = `${uid}/${id}-${Date.now()}.jpg`
-        const up = await supabase.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' })
-        if (up.error) throw up.error
+        await uploadFile('covers', key, blob, 'image/jpeg')
         if (song.cover_key) await supabase.storage.from('covers').remove([song.cover_key])
         cover_key = key
       }
@@ -60,7 +60,7 @@ export default function EditSong() {
       if (error) throw error
       router.push(`/song/${id}`)
     } catch (x) {
-      setErr(x.message || 'Could not save.')
+      setErr(friendlyError(x))
     } finally {
       setBusy(false)
     }
