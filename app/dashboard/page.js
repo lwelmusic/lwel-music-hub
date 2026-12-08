@@ -182,7 +182,7 @@ export default function Dashboard() {
         <div><b>{sum('downloads')}</b><span>Downloads</span></div>
       </div>
       <p className="muted small"><span className="livedot" /> Live, refreshes every 10 seconds{updated ? ' · updated ' + updated.toLocaleTimeString() : ''}</p>
-      <h3 className="charttitle">Last 14 days</h3>
+      <h3 className="charttitle">Growth over time</h3>
       <StatsChart ownerId={uid} />
       {songs.length === 0 ? (
         <p className="note">You have no songs yet. Use the Upload button to share your first one.</p>

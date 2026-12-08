@@ -21,11 +21,14 @@ export default function PlayerProvider({ children }) {
   const [dur, setDur] = useState(0)
   const [queue, setQueue] = useState([])
   const [qi, setQi] = useState({ i: 0, n: 0 })
-  const [open, setOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [repeat, setRepeat] = useState('off')
+  const [volume, setVolume] = useState(1)
   const [dataSaver, setDS] = useState(false)
 
   useEffect(() => { try { setDS(localStorage.getItem('lwel_datasaver') === '1') } catch (e) {} }, [])
   const setDataSaver = (v) => { setDS(v); try { localStorage.setItem('lwel_datasaver', v ? '1' : '0') } catch (e) {} }
+  useEffect(() => { if (audioRef.current) audioRef.current.volume = volume }, [volume])
 
   const setQ = useCallback((list, idx) => {
     queueRef.current = list; idxRef.current = idx
@@ -37,7 +40,7 @@ export default function PlayerProvider({ children }) {
     if (a) { a.pause(); a.removeAttribute('src'); a.load() }
     trackRef.current = null
     setQ([], 0)
-    setTrack(null); setPlaying(false); setTime(0); setDur(0); setOpen(false)
+    setTrack(null); setPlaying(false); setTime(0); setDur(0); setExpanded(false)
   }, [setQ])
 
   const getUrl = useCallback(async (t) => {
@@ -91,6 +94,18 @@ export default function PlayerProvider({ children }) {
   }, [setQ])
   const removeAt = (i) => setQ(queueRef.current.filter((_, k) => k !== i), idxRef.current)
   const clearNext = () => setQ(queueRef.current.slice(0, idxRef.current + 1), idxRef.current)
+  const move = (i, d) => {
+    const j = i + d, idx = idxRef.current, list = [...queueRef.current]
+    if (j <= idx || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    setQ(list, idx)
+  }
+  const shuffleNext = () => {
+    const idx = idxRef.current
+    const head = queueRef.current.slice(0, idx + 1), tail = queueRef.current.slice(idx + 1)
+    for (let k = tail.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [tail[k], tail[j]] = [tail[j], tail[k]] }
+    setQ([...head, ...tail], idx)
+  }
 
   function onPlay() {
     setPlaying(true)
@@ -99,6 +114,14 @@ export default function PlayerProvider({ children }) {
     const k = 'played:' + t.id
     try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1') } catch (e) {}
     supabase.rpc('track_song', { p_song: t.id, p_kind: 'play' }).then(({ error }) => { if (error) console.error('count failed', error.message) })
+  }
+
+  function onEnded() {
+    const a = audioRef.current
+    if (repeat === 'one') { a.currentTime = 0; a.play().catch(() => {}); return }
+    if (idxRef.current + 1 < queueRef.current.length) return step(1)
+    if (repeat === 'all' && queueRef.current.length) { idxRef.current = 0; return startTrack(queueRef.current[0]) }
+    setPlaying(false)
   }
 
   async function onError() {
@@ -113,6 +136,7 @@ export default function PlayerProvider({ children }) {
     a.addEventListener('loadedmetadata', () => { a.currentTime = pos; a.play().catch(() => {}) }, { once: true })
   }
 
+  // lock-screen / notification controls, so the music carries on over other apps
   useEffect(() => {
     document.body.classList.toggle('hasplayer', !!track)
     if (!track || !('mediaSession' in navigator)) return
@@ -123,55 +147,103 @@ export default function PlayerProvider({ children }) {
     })
     const set = (n, f) => { try { navigator.mediaSession.setActionHandler(n, f) } catch (e) {} }
     set('play', () => a.play()); set('pause', () => a.pause())
-    set('seekto', (d) => { a.currentTime = d.seekTime }); set('stop', close)
+    set('seekto', (d) => { a.currentTime = d.seekTime })
+    set('seekforward', () => { a.currentTime = Math.min(a.duration || 0, a.currentTime + 10) })
+    set('seekbackward', () => { a.currentTime = Math.max(0, a.currentTime - 10) })
+    set('stop', close)
     set('nexttrack', () => step(1)); set('previoustrack', () => step(-1))
   }, [track, close, step])
 
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return
+    try { navigator.mediaSession.playbackState = track ? (playing ? 'playing' : 'paused') : 'none' } catch (e) {}
+  }, [playing, track])
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !track || !dur || !isFinite(dur)) return
+    try { navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: Math.min(time, dur) }) } catch (e) {}
+  }, [Math.floor(time), dur, track])
+
+  useEffect(() => {
+    document.body.style.overflow = expanded ? 'hidden' : ''
+    const onKey = (e) => { if (e.key === 'Escape') setExpanded(false) }
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
+  }, [expanded])
+
   const upnext = queue.map((t, i) => ({ t, i })).slice(qi.i + 1)
+  const seek = (e) => { audioRef.current.currentTime = Number(e.target.value) }
+  const cover = track && track.cover && !dataSaver ? track.cover : null
+  const repeatLabel = { off: 'Repeat: off', all: 'Repeat: all', one: 'Repeat: this song' }[repeat]
+  const nextRepeat = { off: 'all', all: 'one', one: 'off' }[repeat]
 
   return (
     <Ctx.Provider value={{ track, playing, play, playQueue, addNext, dataSaver, setDataSaver }}>
       {children}
       <audio ref={audioRef} preload="none"
-        onPlay={onPlay} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); step(1) }} onError={onError}
+        onPlay={onPlay} onPause={() => setPlaying(false)} onEnded={onEnded} onError={onError}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} />
-      {track && open && (
-        <div className="qpanel" role="dialog" aria-label="Up next">
-          <div className="qhead">
-            <b>Up next</b>
-            <span className="qspace" />
-            {upnext.length > 0 && <button className="mini-btn" onClick={clearNext}>Clear list</button>}
-            <button className="pclose" onClick={() => setOpen(false)} aria-label="Close list">✕</button>
+
+      {track && expanded && (
+        <div className="psheet" role="dialog" aria-modal="true" aria-label="Now playing">
+          <div className="psheet-in">
+            <div className="psheet-top">
+              <button className="pill" onClick={() => setExpanded(false)} aria-label="Minimise the player">⌄ Minimise</button>
+              <span className="muted small">{qi.n > 1 ? `Song ${qi.i + 1} of ${qi.n}` : 'Now playing'}</span>
+              <button className="pill" onClick={close} aria-label="Stop and close the player">Stop</button>
+            </div>
+            {cover ? <img className="pbig" src={cover} alt="" /> : <div className="pbig ph">♪</div>}
+            <h2 className="ptitle"><Link href={`/song/${track.id}`} onClick={() => setExpanded(false)}>{track.title}</Link></h2>
+            <p className="partist">{track.artist}</p>
+            <input className="prange" type="range" min={0} max={dur || 0} step="1" value={Math.min(time, dur || 0)} onChange={seek} aria-label="Seek" />
+            <div className="ptimes"><span>{fmt(time)}</span><span>{fmt(dur)}</span></div>
+            <div className="pmain">
+              <button className="pill" onClick={shuffleNext} disabled={upnext.length < 2}>Shuffle next</button>
+              <button className="pskip big" onClick={() => step(-1)} disabled={qi.i <= 0} aria-label="Previous song">⏮</button>
+              <button className="pbtn huge" onClick={togglePause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+              <button className="pskip big" onClick={() => step(1)} disabled={qi.i >= qi.n - 1 && repeat !== 'all'} aria-label="Next song">⏭</button>
+              <button className="pill" onClick={() => setRepeat(nextRepeat)} aria-pressed={repeat !== 'off'}>{repeatLabel}</button>
+            </div>
+            <label className="pvol">Volume
+              <input className="prange" type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+            </label>
+            <div className="qhead2">
+              <h3>Up next ({upnext.length})</h3>
+              {upnext.length > 0 && <button className="pill" onClick={clearNext}>Clear list</button>}
+            </div>
+            {upnext.length === 0 ? <p className="muted small">Nothing is queued after this song. Use Play next on a song page to add more.</p> : (
+              <ol className="qlist big">
+                {upnext.map(({ t, i }) => (
+                  <li key={t.id + '-' + i}>
+                    <button className="qitem" onClick={() => jumpTo(i)}><span>{t.title}</span><small className="muted">{t.artist}</small></button>
+                    <button className="qbtn" onClick={() => move(i, -1)} disabled={i - 1 <= qi.i} aria-label={'Move ' + t.title + ' up'}>↑</button>
+                    <button className="qbtn" onClick={() => move(i, 1)} disabled={i + 1 >= queue.length} aria-label={'Move ' + t.title + ' down'}>↓</button>
+                    <button className="qbtn danger" onClick={() => removeAt(i)} aria-label={'Remove ' + t.title}>✕</button>
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
-          <p className="qnow">Now playing: <b>{track.title}</b> · {track.artist}</p>
-          {upnext.length === 0 ? <p className="muted small">Nothing is queued after this song.</p> : (
-            <ol className="qlist">
-              {upnext.map(({ t, i }) => (
-                <li key={t.id + '-' + i}>
-                  <button className="qitem" onClick={() => jumpTo(i)}><span>{t.title}</span><small className="muted">{t.artist}</small></button>
-                  <button className="pclose" onClick={() => removeAt(i)} aria-label={'Remove ' + t.title}>✕</button>
-                </li>
-              ))}
-            </ol>
-          )}
         </div>
       )}
+
       {track && (
         <div className="pbar" role="region" aria-label="Music player">
-          {track.cover && !dataSaver ? <img src={track.cover} alt="" /> : <div className="pth" />}
-          <div className="pinfo">
-            <Link href={`/song/${track.id}`}><b>{track.title}</b></Link>
-            <small className="muted">{track.artist}{qi.n > 1 ? ` · ${qi.i + 1} of ${qi.n}` : ''}</small>
-            <input type="range" min={0} max={dur || 0} step="1" value={Math.min(time, dur || 0)} aria-label="Seek"
-              onChange={(e) => { audioRef.current.currentTime = Number(e.target.value) }} />
-            <small className="muted">{fmt(time)} / {fmt(dur)}</small>
+          <input className="prange top" type="range" min={0} max={dur || 0} step="1" value={Math.min(time, dur || 0)} onChange={seek} aria-label="Seek" />
+          <div className="prow">
+            <button className="pnow" onClick={() => setExpanded(true)} aria-label={'Now playing ' + track.title + '. Open the full player'}>
+              {cover ? <img className="pcover" src={cover} alt="" /> : <span className="pcover ph">♪</span>}
+              <span className="ptxt"><b>{track.title}</b><small>{track.artist}{qi.n > 1 ? ` · ${qi.i + 1} of ${qi.n}` : ''}</small></span>
+            </button>
+            <div className="pctl">
+              <button className="pskip" onClick={() => step(-1)} disabled={qi.i <= 0} aria-label="Previous song">⏮</button>
+              <button className="pbtn" onClick={togglePause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+              <button className="pskip" onClick={() => step(1)} disabled={qi.i >= qi.n - 1 && repeat !== 'all'} aria-label="Next song">⏭</button>
+            </div>
+            <button className="pskip qopen" onClick={() => setExpanded(true)} aria-label="Show the up next list">☰{upnext.length > 0 ? <sup>{upnext.length}</sup> : null}</button>
+            <button className="pclose" onClick={close} aria-label="Stop and close the player">✕</button>
           </div>
-          <button className="pskip" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Show up next list">☰{upnext.length > 0 ? <sup>{upnext.length}</sup> : null}</button>
-          <button className="pskip" onClick={() => step(-1)} disabled={qi.i <= 0} aria-label="Previous song">⏮</button>
-          <button className="pbtn" onClick={togglePause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-          <button className="pskip" onClick={() => step(1)} disabled={qi.i >= qi.n - 1} aria-label="Next song">⏭</button>
-          <button className="pclose" onClick={close} aria-label="Close player">✕</button>
         </div>
       )}
     </Ctx.Provider>

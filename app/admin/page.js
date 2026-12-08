@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import PasswordInput from '../../components/PasswordInput'
+import Avatar from '../../components/Avatar'
+import { toSquareJpeg, checkAudio } from '../../lib/media'
+import { normalizePhone } from '../../lib/phone'
 import StatsChart from '../../components/StatsChart'
 import { DEFAULTS, PAGES } from '../../lib/defaults'
 
@@ -19,6 +22,7 @@ export default function Admin() {
   const [tab, setTab] = useState('Overview')
   const [stale, setStale] = useState(false)
   const [composeTo, setComposeTo] = useState(null)
+  const [uploadFor, setUploadFor] = useState(null)
   useEffect(() => {
     try { const l = localStorage.getItem('lwel_last_backup'); setStale(!l || Date.now() - new Date(l).getTime() > 7 * 864e5) } catch (e) {}
   }, [])
@@ -46,9 +50,9 @@ export default function Admin() {
       </div>
       {tab === 'Overview' && <Overview go={setTab} />}
       {tab === 'Review queue' && <Queue me={me} />}
-      {tab === 'Songs' && <Songs me={me} />}
+      {tab === 'Songs' && <Songs me={me} uploadFor={uploadFor} clearUpload={() => setUploadFor(null)} />}
       {tab === 'Playlists' && <Playlists me={me} />}
-      {tab === 'Users' && <Users me={me} onMessage={(u) => { setComposeTo(u); setTab('Messages') }} />}
+      {tab === 'Users' && <Users me={me} onMessage={(u) => { setComposeTo(u); setTab('Messages') }} onUpload={(u) => { setUploadFor(u); setTab('Songs') }} />}
       {tab === 'Messages' && <Messages me={me} to={composeTo} />}
       {tab === 'Reports' && <Reports />}
       {tab === 'Categories' && <Categories />}
@@ -98,7 +102,7 @@ function Overview({ go }) {
       <Card n={s.plays} label="Plays" />
       <Card n={s.downloads} label="Downloads" />
     </div>
-    <h3 className="charttitle">Last 14 days, all songs</h3>
+    <h3 className="charttitle">Growth over time, all songs</h3>
     <StatsChart />
     </>
   )
@@ -152,9 +156,11 @@ function Queue({ me }) {
   )
 }
 
-function Songs({ me }) {
+function Songs({ me, uploadFor, clearUpload }) {
   const [filter, setFilter] = useState('approved')
   const [editing, setEditing] = useState(null)
+  const [creating, setCreating] = useState(null)
+  useEffect(() => { if (uploadFor) { setCreating(uploadFor); clearUpload() } }, [uploadFor, clearUpload])
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
   const load = useCallback(() => {
@@ -189,6 +195,7 @@ function Songs({ me }) {
 
   return (
     <div>
+      <div className="acts"><button className="btn" onClick={() => { setEditing(null); setCreating(true) }}>Upload a song for an artist</button></div>
       <label className="inline">Show
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="approved">Published</option>
@@ -198,7 +205,8 @@ function Songs({ me }) {
         </select>
       </label>
       {err && <p className="error" role="alert">{err}</p>}
-      {editing && <SongEditor me={me} song={editing} onDone={() => { setEditing(null); load() }} />}
+      {creating && <SongForm me={me} owner={creating === true ? null : creating} onDone={() => { setCreating(null); load() }} />}
+      {editing && <SongForm me={me} song={editing} onDone={() => { setEditing(null); load() }} />}
       {!rows ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="note">No songs here.</p> : (
         <div className="tablewrap"><table>
           <thead><tr><th>Song</th><th>Artist</th><th>Views</th><th>Plays</th><th>Downloads</th><th></th></tr></thead>
@@ -220,7 +228,7 @@ function Songs({ me }) {
   )
 }
 
-function Users({ me, onMessage }) {
+function Users({ me, onMessage, onUpload }) {
   const [rows, setRows] = useState(null)
   const [emails, setEmails] = useState({})
   const [phones, setPhones] = useState({})
@@ -247,7 +255,7 @@ function Users({ me, onMessage }) {
     <div>
       <p className="muted">Suspended accounts cannot submit new songs. Administrators cannot submit songs either.</p>
       {err && <p className="error" role="alert">{err}</p>}
-      {editing && <ProfileEditor me={me} profile={editing} onDone={() => { setEditing(null); load() }} />}
+      {editing && <ProfileEditor me={me} profile={editing} onUpload={onUpload} onDone={() => { setEditing(null); load() }} />}
       <div className="tablewrap"><table>
         <thead><tr><th>Name</th><th>Type</th><th>Joined</th><th>Status</th><th>Email</th><th>Email confirmed</th><th>Phone</th><th></th></tr></thead>
         <tbody>{rows.map((u) => (
@@ -380,56 +388,174 @@ function Account() {
   )
 }
 
-function SongEditor({ me, song, onDone }) {
-  const [f, setF] = useState({ title: song.title || '', language: song.language || '', description: song.description || '', credits: song.credits || '', category_id: song.category_id || '', release_date: song.release_date || '' })
+function SongForm({ me, song, owner, onDone }) {
+  const editing = !!song
+  const [f, setF] = useState({
+    title: song?.title || '', language: song?.language || '', description: song?.description || '', credits: song?.credits || '',
+    category_id: song?.category_id || '', release_date: song?.release_date || '', status: song?.status || 'approved',
+    owner_id: song?.owner_id || owner?.id || ''
+  })
   const [cats, setCats] = useState([])
+  const [artists, setArtists] = useState([])
+  const [audio, setAudio] = useState(null)
+  const [cover, setCover] = useState(null)
+  const [rights, setRights] = useState(editing)
   const [err, setErr] = useState('')
-  useEffect(() => { supabase.from('categories').select('*').order('name').then(({ data }) => setCats(data || [])) }, [])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    supabase.from('categories').select('*').order('name').then(({ data }) => setCats(data || []))
+    supabase.from('profiles').select('id,display_name,role').neq('role', 'admin').order('display_name').then(({ data }) => setArtists(data || []))
+  }, [])
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
   async function save(e) {
     e.preventDefault(); setErr('')
-    const { error } = await supabase.from('songs').update({ ...f, category_id: f.category_id || null, release_date: f.release_date || null }).eq('id', song.id)
-    if (error) return setErr(error.message)
-    await writeLog(me, song.id, 'edited', 'Song details edited by administrator')
-    onDone()
+    if (!f.owner_id) return setErr('Choose the artist this song belongs to.')
+    if (!editing && !audio) return setErr('Choose an MP3 file.')
+    if (audio && !/\.mp3$/i.test(audio.name)) return setErr('Only MP3 files are accepted.')
+    if (audio && audio.size > 20 * 1024 * 1024) return setErr('The audio file is larger than 20 MB.')
+    if (!rights) return setErr('Please confirm that the artist has given permission for this song to be published.')
+    setBusy(true)
+    const uploaded = [], old = []
+    try {
+      const id = song?.id || crypto.randomUUID()
+      let audioKey = song?.audio_key || null, coverKey = song?.cover_key || null
+      if (audio) {
+        await checkAudio(audio)
+        const key = `${f.owner_id}/${id}-${Date.now()}.mp3`
+        const up = await supabase.storage.from('audio').upload(key, audio, { contentType: 'audio/mpeg' })
+        if (up.error) throw up.error
+        uploaded.push(['audio', key])
+        if (audioKey) old.push(['audio', audioKey])
+        audioKey = key
+      }
+      if (cover) {
+        const blob = await toSquareJpeg(cover)
+        const key = `${f.owner_id}/${id}-${Date.now()}.jpg`
+        const up = await supabase.storage.from('covers').upload(key, blob, { contentType: 'image/jpeg' })
+        if (up.error) throw up.error
+        uploaded.push(['covers', key])
+        if (coverKey) old.push(['covers', coverKey])
+        coverKey = key
+      }
+      const row = {
+        title: f.title.trim(), category_id: f.category_id || null, language: f.language || null, release_date: f.release_date || null,
+        description: f.description || null, credits: f.credits || null, audio_key: audioKey, cover_key: coverKey, status: f.status, owner_id: f.owner_id
+      }
+      const { error } = editing
+        ? await supabase.from('songs').update(row).eq('id', id)
+        : await supabase.from('songs').insert({ ...row, id, rights_confirmed: true })
+      if (error) throw error
+      for (const [bucket, key] of old) await supabase.storage.from(bucket).remove([key])
+      const who = artists.find((a) => a.id === f.owner_id)?.display_name || 'artist'
+      await writeLog(me, id, editing ? 'edited' : 'uploaded_for_artist', (editing ? 'Song edited by administrator' : 'Uploaded by administrator for ' + who) + ': ' + row.title)
+      onDone()
+    } catch (x) {
+      for (const [bucket, key] of uploaded) await supabase.storage.from(bucket).remove([key])
+      setErr(x.message || 'Could not save.')
+    } finally {
+      setBusy(false)
+    }
   }
+
   return (
     <form className="item" onSubmit={save}>
-      <h3>Edit song</h3>
-      <label>Title<input required value={f.title} onChange={set('title')} /></label>
+      <h3>{editing ? 'Edit song' : 'Upload a song for an artist'}</h3>
+      <label>Artist or group
+        <select required value={f.owner_id} onChange={set('owner_id')}>
+          <option value="">Choose…</option>
+          {artists.map((a) => <option key={a.id} value={a.id}>{a.display_name}</option>)}
+        </select>
+      </label>
+      <label>Title<input required maxLength={200} value={f.title} onChange={set('title')} /></label>
+      <label>{editing ? 'Replace the audio file (optional, MP3 up to 20 MB)' : 'Audio file (MP3 up to 20 MB)'}<input type="file" accept=".mp3,audio/mpeg" onChange={(e) => setAudio(e.target.files?.[0] || null)} /></label>
+      <label>{editing ? 'Replace the cover picture (optional)' : 'Cover picture (optional)'}<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} /></label>
       <label>Category<select value={f.category_id} onChange={set('category_id')}><option value="">None</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>Language<input value={f.language} onChange={set('language')} /></label>
       <label>Release date<input type="date" value={f.release_date} onChange={set('release_date')} /></label>
-      <label>Description<textarea rows={3} value={f.description} onChange={set('description')} /></label>
-      <label>Credits<textarea rows={2} value={f.credits} onChange={set('credits')} /></label>
+      <label>Description<textarea rows={3} maxLength={4000} value={f.description} onChange={set('description')} /></label>
+      <label>Credits<textarea rows={2} maxLength={2000} value={f.credits} onChange={set('credits')} /></label>
+      <label>Status
+        <select value={f.status} onChange={set('status')}>
+          <option value="approved">Published</option><option value="pending">Waiting for review</option>
+          <option value="rejected">Returned</option><option value="unpublished">Unpublished</option>
+        </select>
+      </label>
+      {!editing && (
+        <label className="check"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} />
+          <span>I confirm that the artist has given LWEL permission to publish this song, and that they accepted the Contributor agreement.</span></label>
+      )}
       {err && <p className="error" role="alert">{err}</p>}
-      <div className="acts"><button className="btn">Save changes</button><button type="button" className="btn ghost" onClick={onDone}>Cancel</button></div>
+      <div className="acts"><button className="btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Upload and save'}</button><button type="button" className="btn ghost" onClick={onDone}>Cancel</button></div>
     </form>
   )
 }
 
-function ProfileEditor({ me, profile, onDone }) {
+function ProfileEditor({ me, profile, onDone, onUpload }) {
   const [f, setF] = useState({ display_name: profile.display_name || '', profile_type: profile.profile_type, location: profile.location || '', bio: profile.bio || '' })
+  const [phone, setPhone] = useState('')
+  const [avatar, setAvatar] = useState(profile.avatar_url)
+  const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  async function save(patch, note) {
-    setErr('')
-    const { error } = await supabase.from('profiles').update(patch).eq('id', profile.id)
+  useEffect(() => { supabase.from('profile_contacts').select('phone').eq('id', profile.id).maybeSingle().then(({ data }) => setPhone(data?.phone || '')) }, [profile.id])
+
+  async function save(e) {
+    e.preventDefault(); setErr(''); setMsg('')
+    const np = phone.trim() ? normalizePhone(phone) : null
+    if (phone.trim() && !np) return setErr('That phone number does not look right. Example: +256 7XX XXX XXX or 07XX XXX XXX.')
+    const { error } = await supabase.from('profiles').update(f).eq('id', profile.id)
     if (error) return setErr(error.message)
-    await writeLog(me, null, 'profile_edited', note + ': ' + profile.display_name)
+    const { error: ce } = await supabase.from('profile_contacts').upsert({ id: profile.id, phone: np, updated_at: new Date().toISOString() })
+    if (ce) return setErr(ce.message)
+    await writeLog(me, null, 'profile_edited', 'Profile edited: ' + f.display_name)
     onDone()
   }
+  async function pickPhoto(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setErr(''); setMsg('Uploading…')
+    try {
+      if (!file.type.startsWith('image/')) throw new Error('Please choose a picture.')
+      const blob = await toSquareJpeg(file, 400)
+      const path = `${profile.id}/avatar.jpg`
+      const up = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
+      if (up.error) throw up.error
+      const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now()
+      const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
+      if (error) throw error
+      setAvatar(url); setMsg('Photo updated.')
+      await writeLog(me, null, 'profile_edited', 'Photo changed: ' + profile.display_name)
+    } catch (x) { setMsg(''); setErr(x.message || 'Could not upload the picture.') }
+  }
+  async function removePhoto() {
+    const { error } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', profile.id)
+    if (error) return setErr(error.message)
+    setAvatar(null); setMsg('Photo removed.')
+    await writeLog(me, null, 'profile_edited', 'Photo removed: ' + profile.display_name)
+  }
+
   return (
-    <form className="item" onSubmit={(e) => { e.preventDefault(); save(f, 'Profile edited') }}>
-      <h3>Edit profile</h3>
+    <form className="item" onSubmit={save}>
+      <h3>Edit account: {profile.display_name}</h3>
+      <div className="picrow">
+        <Avatar profile={{ display_name: f.display_name || '?', avatar_url: avatar }} size={90} />
+        <div>
+          <label className="btn ghost filebtn">Change photo<input type="file" accept="image/*" onChange={pickPhoto} hidden /></label>
+          {avatar && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
+        </div>
+      </div>
       <label>Name<input required value={f.display_name} onChange={set('display_name')} /></label>
       <label>Type<select value={f.profile_type} onChange={set('profile_type')}><option value="solo">Solo artist</option><option value="choir">Choir</option><option value="group">Singing group</option></select></label>
       <label>Location<input value={f.location} onChange={set('location')} /></label>
+      <label>WhatsApp or phone number (private)<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" /></label>
       <label>Biography<textarea rows={4} value={f.bio} onChange={set('bio')} /></label>
       {err && <p className="error" role="alert">{err}</p>}
+      {msg && <p className="muted" role="status">{msg}</p>}
+      <p className="muted small">An account's email address and password are changed in Supabase, under Authentication, Users, for security reasons.</p>
       <div className="acts">
         <button className="btn">Save changes</button>
-        {profile.avatar_url && <button type="button" className="btn ghost" onClick={() => save({ avatar_url: null }, 'Photo removed')}>Remove photo</button>}
+        {profile.role !== 'admin' && <button type="button" className="btn ghost" onClick={() => onUpload(profile)}>Upload a song for this account</button>}
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
       </div>
     </form>
@@ -476,6 +602,9 @@ function SiteContent({ me }) {
       <ContentField label="Headline" initial={get('home_headline')} onSave={save('home_headline')} />
       <ContentField label="Introduction" initial={get('home_intro')} rows={3} onSave={save('home_intro')} />
       <ContentField label="Announcement banner (leave empty to hide it)" initial={get('announcement')} onSave={save('announcement')} />
+      <h2>Footer</h2>
+      <ContentField label="Footer line (shown at the bottom of every page)" initial={get('footer_text')} onSave={save('footer_text')} />
+      <ContentField label="Footer contact line" initial={get('footer_contact')} rows={2} onSave={save('footer_contact')} />
       <h2>Pages</h2>
       <label className="inline">Page
         <select value={page} onChange={(e) => setPage(e.target.value)}>{PAGES.map((p) => <option key={p.slug} value={p.slug}>{p.title}</option>)}</select>

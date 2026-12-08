@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import SongCard from '../components/SongCard'
+import ArtistSlides from '../components/ArtistSlides'
 import { DEFAULTS } from '../lib/defaults'
 import { usePlayer } from '../components/PlayerProvider'
 
@@ -19,6 +20,7 @@ export default function Home() {
   const [featured, setFeatured] = useState([])
   const [trending, setTrending] = useState({ real: false, rows: [] })
   const [playlists, setPlaylists] = useState([])
+  const [artistsAll, setArtistsAll] = useState([])
   const { dataSaver } = usePlayer()
 
   useEffect(() => {
@@ -26,6 +28,8 @@ export default function Home() {
       .select('id,title,owner_id,cover_key,audio_key,language,plays,created_at,profiles(display_name),categories(name)')
       .eq('status', 'approved').order('created_at', { ascending: false }).limit(300)
       .then(({ data }) => setSongs(data || []))
+    supabase.from('profiles').select('id,display_name,profile_type,location,avatar_url').neq('role', 'admin').eq('suspended', false).not('avatar_url', 'is', null).limit(40)
+      .then(({ data }) => setArtistsAll((data || []).sort(() => Math.random() - 0.5)))
     supabase.from('site_content').select('key,value').in('key', ['home_headline', 'home_intro', 'announcement'])
       .then(({ data }) => { const m = {}; (data || []).forEach((r) => { m[r.key] = r.value }); setSite(m) })
     supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,profiles(display_name)').eq('status', 'approved').eq('featured', true).limit(8)
@@ -64,6 +68,11 @@ export default function Home() {
     if (sort === 'az') r.sort((a, b) => a.title.localeCompare(b.title))
     return r
   }, [songs, q, cat, lang, sort])
+  const slides = useMemo(() => {
+    const counts = {}
+    ;(songs || []).forEach((s) => { counts[s.owner_id] = (counts[s.owner_id] || 0) + 1 })
+    return artistsAll.filter((a) => counts[a.id]).map((a) => ({ ...a, count: counts[a.id] }))
+  }, [songs, artistsAll])
   const reset = (fn) => (v) => { fn(v); setShown(PAGE) }
 
   return (
@@ -78,6 +87,8 @@ export default function Home() {
         <p>{site.home_intro || DEFAULTS.home_intro}</p>
         <input className="search" type="search" placeholder="Search songs, choirs, artists" aria-label="Search" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
       </div>
+
+      {slides.length > 0 && <ArtistSlides artists={slides} songs={songs || []} />}
 
       {featured.length > 0 && (
         <section>
