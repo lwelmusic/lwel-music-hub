@@ -31,6 +31,7 @@ export default function FooterTools() {
         <input type="checkbox" checked={dataSaver} onChange={(e) => setDataSaver(e.target.checked)} />
         <span>Data saver (does not load pictures)</span>
       </label>
+      <button className="btn ghost" onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent('LWEL Music Hub: SDA music from choirs and artists. Listen, download and share for free: ' + window.location.origin + '\n\nIf it does not open on your phone, go to Settings, Network, Private DNS, choose the hostname option, type dns.google and save. Then open the link again.'))}>Share this app on WhatsApp</button>
       {!installed && prompt && <button className="btn ghost" onClick={install}>Install the app</button>}
       {!installed && ios && <span className="muted small">To install on iPhone: tap Share, then Add to Home Screen.</span>}
     </div>
