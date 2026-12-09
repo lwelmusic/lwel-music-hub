@@ -10,7 +10,18 @@ export default function FooterTools() {
   const [installed, setInstalled] = useState(false)
 
   useEffect(() => {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    if ('serviceWorker' in navigator) {
+      const had = !!navigator.serviceWorker.controller
+      navigator.serviceWorker.register('/sw.js').then((reg) => reg.update()).catch(() => {})
+      let reloaded = false
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // a newer version of the app has taken over: refresh once, unless music is playing
+        const a = document.querySelector('audio')
+        if (!had || reloaded || (a && !a.paused)) return
+        reloaded = true
+        window.location.reload()
+      })
+    }
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone
     setInstalled(!!standalone)
     setIos(/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone)

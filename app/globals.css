@@ -216,3 +216,10 @@ body.hasplayer{padding-bottom:132px}
 .qbtn.danger{color:#ff8a8a}
 .progress{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px}
 .progress>div{height:100%;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .3s}
+
+/* Install invitation */
+.installbar{position:fixed;left:12px;right:12px;bottom:16px;z-index:45;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(13,23,48,.97);border:1px solid #2c3f70;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+body.hasplayer .installbar{bottom:140px}
+.installbar img{border-radius:10px;flex:none}
+.itext{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px;color:var(--muted)}
+.itext b{color:var(--text);font-size:15px}

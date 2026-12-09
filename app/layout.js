@@ -2,6 +2,7 @@ import './globals.css'
 import Header from '../components/Header'
 import PlayerProvider from '../components/PlayerProvider'
 import IdleLogout from '../components/IdleLogout'
+import InstallPrompt from '../components/InstallPrompt'
 import SiteFooter from '../components/SiteFooter'
 
 export const metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({ children }) {
       <body>
         <PlayerProvider>
           <IdleLogout />
+          <InstallPrompt />
           <div className="wrap">
             <Header />
             <main>{children}</main>
