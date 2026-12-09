@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import { DEFAULTS } from '../lib/defaults'
 import FooterTools from './FooterTools'
 
-const LINKS = [['About', '/p/about'], ['Terms of use', '/p/terms'], ['Privacy notice', '/p/privacy'], ['Copyright and takedown', '/p/copyright'], ['Contributor agreement', '/p/contributor-agreement'], ['Contact', '/p/contact']]
+const LINKS = [['About', '/p/about'], ['Terms of use', '/p/terms'], ['Privacy notice', '/p/privacy'], ['Copyright and takedown', '/p/copyright'], ['Contributor agreement', '/p/contributor-agreement'], ['Contact', '/p/contact'], ['Having trouble?', '/check']]
 
 export default function SiteFooter() {
   const [t, setT] = useState({})
