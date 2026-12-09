@@ -5,7 +5,7 @@ export async function POST(req) {
     return new Response('Forbidden', { status: 403 })
   }
   const b = await req.json()
-  const site = process.env.SITE_URL || 'https://lwel-music-hub.vercel.app'
+  const site = process.env.SITE_URL || 'https://lwelmusic.com'
   let subject, text, link
   if (b.type === 'song') {
     subject = 'New song uploaded'

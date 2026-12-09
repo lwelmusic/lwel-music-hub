@@ -5,7 +5,7 @@ import IdleLogout from '../components/IdleLogout'
 import SiteFooter from '../components/SiteFooter'
 
 export const metadata = {
-  metadataBase: new URL('https://lwel-music-hub.vercel.app'),
+  metadataBase: new URL('https://lwelmusic.com'),
   openGraph: { siteName: 'LWEL Music Hub', images: ['/logo.jpg'], type: 'website' },
   icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
   appleWebApp: { capable: true, title: 'LWEL Music', statusBarStyle: 'black-translucent' },

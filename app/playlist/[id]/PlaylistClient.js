@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
 import { usePlayer } from '../../../components/PlayerProvider'
+import { SITE_URL } from '../../../lib/site'
 
 const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
@@ -31,7 +32,7 @@ export default function PlaylistClient() {
     for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]] }
     player.playQueue(t, 0)
   }
-  const shareUrl = () => window.location.origin + '/playlist/' + id + '?v=' + (pl.updated_at ? Date.parse(pl.updated_at) : 0)
+  const shareUrl = () => SITE_URL + '/playlist/' + id + '?v=' + (pl.updated_at ? Date.parse(pl.updated_at) : 0)
   const share = () => window.open('https://wa.me/?text=' + encodeURIComponent(pl.title + ' on LWEL Music Hub ' + shareUrl()))
   const copy = async () => { try { await navigator.clipboard.writeText(shareUrl()); setCopied(true) } catch (e) {} }
 

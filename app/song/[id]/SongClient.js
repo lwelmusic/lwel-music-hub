@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
 import { usePlayer } from '../../../components/PlayerProvider'
+import { SITE_URL } from '../../../lib/site'
 
 export default function SongClient() {
   const { id } = useParams()
@@ -61,7 +62,7 @@ export default function SongClient() {
     if (s.status === 'approved') supabase.rpc('track_song', { p_song: id, p_kind: 'download' }).then(({ error: e }) => { if (e) console.error('count failed', e.message) })
     window.location.href = data.signedUrl
   }
-  const shareUrl = () => window.location.origin + '/song/' + id + '?v=' + (s.updated_at ? Date.parse(s.updated_at) : 0)
+  const shareUrl = () => SITE_URL + '/song/' + id + '?v=' + (s.updated_at ? Date.parse(s.updated_at) : 0)
   const share = () => window.open('https://wa.me/?text=' + encodeURIComponent(s.title + ' on LWEL Music Hub ' + shareUrl()))
   const copy = async () => { try { await navigator.clipboard.writeText(shareUrl()); setCopied(true) } catch (e) {} }
 
