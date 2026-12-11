@@ -75,79 +75,98 @@ export default function Home() {
   }, [songs, artistsAll])
   const reset = (fn) => (v) => { fn(v); setShown(PAGE) }
 
+  const searching = q.trim() !== ''
+
   return (
     <>
-      <div className="hero">
+      <div className="hero2">
         {site.announcement && <div className="banner" role="status">{site.announcement}</div>}
-        <div className="stage">
-          <img src="/logo.jpg" alt="LWEL Music logo" width="700" height="700" />
-          <i className="ring" /><i className="ring" /><i className="ring" />
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <h1>{site.home_headline || DEFAULTS.home_headline}</h1>
+            <p className="lede">{site.home_intro || DEFAULTS.home_intro}</p>
+            <div className="search-wrap">
+              <input className="search" type="search" placeholder="Search songs, choirs, artists" aria-label="Search" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
+            </div>
+            <ul className="trust"><li>Free to listen</li><li>Free to download</li><li>No account needed</li></ul>
+          </div>
+          <div className="stage">
+            <img src="/logo.jpg" alt="LWEL Music logo" width="700" height="700" />
+            <i className="ring" /><i className="ring" /><i className="ring" />
+          </div>
         </div>
-        <h1>{site.home_headline || DEFAULTS.home_headline}</h1>
-        <p>{site.home_intro || DEFAULTS.home_intro}</p>
-        <input className="search" type="search" placeholder="Search songs, choirs, artists" aria-label="Search" value={q} onChange={(e) => reset(setQ)(e.target.value)} />
       </div>
 
-      {slides.length > 0 && <ArtistSlides artists={slides} songs={songs || []} />}
+      {!searching && (
+        <>
+          {featured.length > 0 && (
+            <section className="sec">
+              <div className="sec-head"><h2>Featured</h2><p className="muted small">Chosen by LWEL</p></div>
+              <div className="grid">{featured.map((s) => <SongCard key={s.id} song={s} queue={featured} />)}</div>
+            </section>
+          )}
 
-      {featured.length > 0 && (
-        <section>
-          <h2>Featured</h2>
-          <div className="grid">{featured.map((s) => <SongCard key={s.id} song={s} queue={featured} />)}</div>
-        </section>
+          {trending.rows.length > 0 && (
+            <section className="sec">
+              <div className="sec-head"><h2>{trending.real ? 'Trending this week' : 'Popular songs'}</h2><p className="muted small">Most listened to right now</p></div>
+              <div className="grid">{trending.rows.slice(0, 8).map((s) => <SongCard key={s.id} song={s} queue={trending.rows} />)}</div>
+            </section>
+          )}
+
+          {playlists.length > 0 && (
+            <section className="sec">
+              <div className="sec-head"><h2>Playlists</h2><p className="muted small">Collections made by LWEL</p></div>
+              <div className="grid">
+                {playlists.map((p) => (
+                  <article className="card" key={p.id}>
+                    <div className="artwrap">
+                      <Link href={`/playlist/${p.id}`} className="art plart" aria-label={p.title}>
+                        {p.cover && !dataSaver ? <img className="coverimg" alt="" src={supabase.storage.from('covers').getPublicUrl(p.cover).data.publicUrl} /> : '♪'}
+                      </Link>
+                    </div>
+                    <div>
+                      <h3><Link href={`/playlist/${p.id}`}>{p.title}</Link></h3>
+                      <small className="muted">{p.count} song{p.count === 1 ? '' : 's'}</small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {slides.length > 0 && <ArtistSlides artists={slides} songs={songs || []} />}
+        </>
       )}
 
-      {playlists.length > 0 && (
-        <section>
-          <h2>Playlists</h2>
-          <div className="grid">
-            {playlists.map((p) => (
-              <article className="card" key={p.id}>
-                <Link href={`/playlist/${p.id}`} className="art plart" aria-label={p.title}>
-                  {p.cover && !dataSaver ? <img className="coverimg" alt="" src={supabase.storage.from('covers').getPublicUrl(p.cover).data.publicUrl} /> : '♪'}
-                </Link>
-                <div>
-                  <h3><Link href={`/playlist/${p.id}`}>{p.title}</Link></h3>
-                  <small className="muted">{p.count} song{p.count === 1 ? '' : 's'}</small>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {trending.rows.length > 0 && (
-        <section>
-          <h2>{trending.real ? 'Trending this week' : 'Popular songs'}</h2>
-          <div className="grid">{trending.rows.slice(0, 8).map((s) => <SongCard key={s.id} song={s} queue={trending.rows} />)}</div>
-        </section>
-      )}
-
-      <section>
-        <h2>Explore music</h2>
-        <div className="chips" role="group" aria-label="Filter by category">
-          {cats.map((c) => <button key={c} className="chip" aria-pressed={c === cat} onClick={() => reset(setCat)(c)}>{c}</button>)}
+      <section className="sec" id="explore">
+        <div className="sec-head">
+          <h2>{searching ? `Results for “${q.trim()}”` : 'Explore music'}</h2>
+          {songs && <p className="muted small">{list.length} song{list.length === 1 ? '' : 's'}</p>}
         </div>
-        <div className="filters">
-          <label className="inline">Language
-            <select value={lang} onChange={(e) => reset(setLang)(e.target.value)}>{langs.map((l) => <option key={l}>{l}</option>)}</select>
-          </label>
-          <label className="inline">Sort by
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="new">Newest</option><option value="popular">Most played</option><option value="az">A to Z</option>
-            </select>
-          </label>
-          {songs && <span className="muted small">{list.length} song{list.length === 1 ? '' : 's'}</span>}
+        <div className="toolbar">
+          <div className="chips" role="group" aria-label="Filter by category">
+            {cats.map((c) => <button key={c} className="chip" aria-pressed={c === cat} onClick={() => reset(setCat)(c)}>{c}</button>)}
+          </div>
+          <div className="filters">
+            <label className="inline">Language
+              <select value={lang} onChange={(e) => reset(setLang)(e.target.value)}>{langs.map((l) => <option key={l}>{l}</option>)}</select>
+            </label>
+            <label className="inline">Sort by
+              <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option value="new">Newest</option><option value="popular">Most played</option><option value="az">A to Z</option>
+              </select>
+            </label>
+          </div>
         </div>
         {songs === null && <p className="muted">Loading music…</p>}
         {songs && list.length === 0 && (
-          <p className="muted">
+          <p className="note">
             {songs.length === 0 ? 'No songs have been published yet. Artists and choirs can ' : 'No songs match your search or filters.'}
             {songs.length === 0 && <Link href="/register" className="link">register to share the first one</Link>}
           </p>
         )}
         <div className="grid">{list.slice(0, shown).map((s) => <SongCard key={s.id} song={s} queue={list} />)}</div>
-        {list.length > shown && <p style={{ textAlign: 'center' }}><button className="btn ghost" onClick={() => setShown(shown + PAGE)}>Show more</button></p>}
+        {list.length > shown && <p style={{ textAlign: 'center', marginTop: 24 }}><button className="btn ghost" onClick={() => setShown(shown + PAGE)}>Show more</button></p>}
       </section>
     </>
   )
