@@ -7,6 +7,7 @@ import Avatar from '../../components/Avatar'
 import Inbox from '../../components/Inbox'
 import { normalizePhone } from '../../lib/phone'
 import PasswordInput from '../../components/PasswordInput'
+import { SITE_URL } from '../../lib/site'
 import StatsChart from '../../components/StatsChart'
 
 async function toSquareJpeg(file, size = 400) {
@@ -47,14 +48,14 @@ export default function Dashboard() {
       else setP(prof)
       const { data: c } = await supabase.from('profile_contacts').select('phone').eq('id', user.id).maybeSingle()
       setPhone(c?.phone || '')
-      const { data: mine } = await supabase.from('songs').select(SONG_COLS).eq('owner_id', user.id).order('created_at', { ascending: false })
+      const { data: mine } = await supabase.from('songs').select(SONG_COLS).eq('owner_id', user.id).order('title')
       setSongs(mine || [])
     })
   }, [router])
 
   useEffect(() => {
     if (!uid) return
-    const load = () => supabase.from('songs').select(SONG_COLS).eq('owner_id', uid).order('created_at', { ascending: false })
+    const load = () => supabase.from('songs').select(SONG_COLS).eq('owner_id', uid).order('title')
       .then(({ data }) => { if (data) { setSongs(data); setUpdated(new Date()) } })
     const t = setInterval(() => { if (!document.hidden) load() }, 10000)
     const vis = () => { if (!document.hidden) load() }
@@ -116,6 +117,13 @@ export default function Dashboard() {
     else setSongs(songs.filter((x) => x.id !== s.id))
   }
 
+  function shareProfile() {
+    const url = SITE_URL + '/artist/' + uid + '?v=' + (p.updated_at ? Date.parse(p.updated_at) : 0)
+    const text = 'Listen to ' + p.display_name + ' on LWEL Music Hub'
+    if (navigator.share) navigator.share({ title: p.display_name, text, url }).catch(() => {})
+    else window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url))
+  }
+
   async function signOut() {
     await supabase.auth.signOut()
     router.push('/')
@@ -139,6 +147,7 @@ export default function Dashboard() {
           <div className="acts">
             <button className="btn ghost" onClick={() => { setEditing(!editing); setMsg('') }}>{editing ? 'Close editor' : 'Edit profile'}</button>
             <Link className="btn ghost" href={`/artist/${uid}`}>View public profile</Link>
+            <button className="btn ghost" onClick={shareProfile}>Share my profile</button>
             <Link className="btn" href="/upload">Upload a new song</Link>
           </div>
           {msg && <p className="ok" role="status">{msg}</p>}

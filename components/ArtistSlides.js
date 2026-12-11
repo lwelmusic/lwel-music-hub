@@ -55,7 +55,7 @@ export default function ArtistSlides({ artists, songs }) {
   }
 
   function playArtist(a) {
-    const tracks = songs.filter((s) => s.owner_id === a.id && s.audio_key)
+    const tracks = songs.filter((s) => s.owner_id === a.id && s.audio_key).sort((x, y) => x.title.localeCompare(y.title, undefined, { sensitivity: 'base' }))
       .map((s) => ({ id: s.id, title: s.title, artist: a.display_name, audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' }))
     if (tracks.length) player.playQueue(tracks, 0)
   }
@@ -64,7 +64,8 @@ export default function ArtistSlides({ artists, songs }) {
     <section className="slides-sec" aria-roledescription="carousel" aria-label="Meet our artists">
       <div className="slides-head">
         <h2>Meet our artists</h2>
-        <div className="slides-ctl">
+        <Link className="seeall" href="/artists">See all artists</Link>
+        <div className="slides-ctl sr-only">
           <button className="mini-btn" onClick={() => setPaused(!paused)} aria-pressed={paused}>{paused ? 'Resume slides' : 'Pause slides'}</button>
           <button className="mini-btn" onClick={() => go(idx.current - 1)} aria-label="Previous artists">‹</button>
           <button className="mini-btn" onClick={() => go(idx.current + 1)} aria-label="Next artists">›</button>
@@ -91,7 +92,7 @@ export default function ArtistSlides({ artists, songs }) {
         ))}
       </div>
       {max > 0 && (
-        <div className="dots" role="group" aria-label="Choose slide">
+        <div className="dots sr-only" role="group" aria-label="Choose slide">
           {Array.from({ length: max + 1 }, (_, k) => (
             <button key={k} className={'dot' + (k === i ? ' on' : '')} onClick={() => go(k)} aria-label={`Show slide ${k + 1}`} aria-current={k === i} />
           ))}

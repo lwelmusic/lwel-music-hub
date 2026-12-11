@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import { usePlayer } from './PlayerProvider'
+import HeartButton from './HeartButton'
 
 const COLORS = [['#2f6bff', '#22d3ee'], ['#7ac943', '#22d3ee'], ['#b366ff', '#2f6bff'], ['#22d3ee', '#7ac943']]
 const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
@@ -26,6 +27,7 @@ export default function SongCard({ song, queue }) {
         <Link href={`/song/${song.id}`} className="art" style={{ background: `linear-gradient(135deg,${c[0]},${c[1]})` }} aria-label={song.title}>
           {cover ? <img src={cover} alt="" className="coverimg" /> : song.title.charAt(0)}
         </Link>
+        <HeartButton id={song.id} />
         {canPlay && <button className="cardplay" onClick={onPlay} aria-label={(on ? 'Pause ' : 'Play ') + song.title}>{on ? '❚❚' : '▶'}</button>}
       </div>
       <div>

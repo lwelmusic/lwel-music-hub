@@ -236,7 +236,7 @@ function Users({ me, onMessage, onUpload }) {
   const [err, setErr] = useState('')
   const load = useCallback(() => {
     supabase.from('profiles').select('id,display_name,profile_type,role,suspended,created_at,bio,location,avatar_url')
-      .order('created_at', { ascending: false }).limit(200).then(({ data }) => setRows(data || []))
+      .order('display_name').limit(500).then(({ data }) => setRows(data || []))
     supabase.rpc('admin_list_users').then(({ data }) => { const m = {}; (data || []).forEach((u) => { m[u.id] = u }); setEmails(m) })
     supabase.from('profile_contacts').select('id,phone').then(({ data }) => { const m = {}; (data || []).forEach((c) => { m[c.id] = c.phone }); setPhones(m) })
   }, [])

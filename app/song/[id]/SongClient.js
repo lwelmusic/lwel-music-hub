@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
 import { usePlayer } from '../../../components/PlayerProvider'
 import { SITE_URL } from '../../../lib/site'
+import HeartButton from '../../../components/HeartButton'
 
 export default function SongClient() {
   const { id } = useParams()
@@ -45,9 +46,8 @@ export default function SongClient() {
   async function playHere() {
     if (player.track?.id === s.id) return player.play(me)
     const { data } = await supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,profiles(display_name)')
-      .eq('status', 'approved').neq('id', s.id).not('audio_key', 'is', null).order('created_at', { ascending: false }).limit(30)
-    const others = (data || [])
-      .sort((a, b) => (b.owner_id === s.owner_id) - (a.owner_id === s.owner_id))
+      .eq('status', 'approved').eq('owner_id', s.owner_id).neq('id', s.id).not('audio_key', 'is', null)
+    const others = (data || []).sort((x, y) => x.title.localeCompare(y.title, undefined, { sensitivity: 'base' }))
       .map((x) => ({ id: x.id, title: x.title, artist: x.profiles?.display_name || 'LWEL', audio_key: x.audio_key,
         cover: x.cover_key ? supabase.storage.from('covers').getPublicUrl(x.cover_key).data.publicUrl : null, status: 'approved' }))
     player.playQueue([me, ...others], 0)
@@ -85,6 +85,7 @@ export default function SongClient() {
               : <p className="muted">No audio file yet.</p>}
             {s.audio_key && player.track && player.track.id !== s.id && <button className="btn ghost" onClick={() => player.addNext(me)}>Play next</button>}
             {s.audio_key && <button className="btn ghost" onClick={download} disabled={busy}>{busy ? 'Preparing…' : 'Download MP3'}</button>}
+            <HeartButton id={s.id} label />
             <button className="btn ghost" onClick={share}>Share on WhatsApp</button>
             <button className="btn ghost" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</button>
           </div>

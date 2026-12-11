@@ -1,5 +1,5 @@
 import './globals.css'
-import Header from '../components/Header'
+import Nav from '../components/Nav'
 import PlayerProvider from '../components/PlayerProvider'
 import IdleLogout from '../components/IdleLogout'
 import InstallPrompt from '../components/InstallPrompt'
@@ -23,10 +23,14 @@ export default function RootLayout({ children }) {
         <PlayerProvider>
           <IdleLogout />
           <InstallPrompt />
-          <div className="wrap">
-            <Header />
-            <main>{children}</main>
-            <SiteFooter />
+          <div className="shell">
+            <Nav />
+            <div className="content">
+              <div className="wrap">
+                <main>{children}</main>
+                <SiteFooter />
+              </div>
+            </div>
           </div>
         </PlayerProvider>
       </body>

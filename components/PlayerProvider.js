@@ -2,10 +2,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
+import { addRecent } from '../lib/likes'
 
 const Ctx = createContext({ track: null, playing: false, play: () => {}, playQueue: () => {}, addNext: () => {}, dataSaver: false, setDataSaver: () => {} })
 export const usePlayer = () => useContext(Ctx)
 
+const trackOf = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, status: 'approved',
+  cover: s.cover_key ? supabase.storage.from('covers').getPublicUrl(s.cover_key).data.publicUrl : null })
 const fmt = (t) => (isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00')
 
 export default function PlayerProvider({ children }) {
@@ -25,8 +28,17 @@ export default function PlayerProvider({ children }) {
   const [repeat, setRepeat] = useState('off')
   const [volume, setVolume] = useState(1)
   const [dataSaver, setDS] = useState(false)
+  const [autoplay, setAutoplayState] = useState(true)
+  const autoRef = useRef(true)
+  const refilling = useRef(false)
 
-  useEffect(() => { try { setDS(localStorage.getItem('lwel_datasaver') === '1') } catch (e) {} }, [])
+  useEffect(() => {
+    try {
+      setDS(localStorage.getItem('lwel_datasaver') === '1')
+      if (localStorage.getItem('lwel_autoplay') === '0') { autoRef.current = false; setAutoplayState(false) }
+    } catch (e) {}
+  }, [])
+  const setAutoplay = (v) => { autoRef.current = v; setAutoplayState(v); try { localStorage.setItem('lwel_autoplay', v ? '1' : '0') } catch (e) {} }
   const setDataSaver = (v) => { setDS(v); try { localStorage.setItem('lwel_datasaver', v ? '1' : '0') } catch (e) {} }
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume }, [volume])
 
@@ -52,6 +64,19 @@ export default function PlayerProvider({ children }) {
     return data.signedUrl
   }, [])
 
+  // Continuous play: when the queue is nearly finished, add more songs so the music never just stops.
+  const refill = useCallback(async () => {
+    if (refilling.current) return
+    refilling.current = true
+    try {
+      const have = new Set(queueRef.current.map((t) => t.id))
+      const { data } = await supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,profiles(display_name)')
+        .eq('status', 'approved').not('audio_key', 'is', null).order('plays', { ascending: false }).limit(60)
+      const fresh = (data || []).filter((s) => !have.has(s.id)).slice(0, 30).map(trackOf)
+      if (fresh.length) setQ([...queueRef.current, ...fresh], idxRef.current)
+    } finally { refilling.current = false }
+  }, [setQ])
+
   const startTrack = useCallback(async (t) => {
     const a = audioRef.current
     const url = await getUrl(t)
@@ -64,7 +89,8 @@ export default function PlayerProvider({ children }) {
     a.play().catch(() => {})
     const next = queueRef.current[idxRef.current + 1]
     if (next) getUrl(next)
-  }, [getUrl])
+    if (autoRef.current && idxRef.current >= queueRef.current.length - 2) refill()
+  }, [getUrl, refill])
 
   const togglePause = () => { const a = audioRef.current; if (a.paused) a.play().catch(() => {}); else a.pause() }
 
@@ -111,16 +137,21 @@ export default function PlayerProvider({ children }) {
     setPlaying(true)
     const t = trackRef.current
     if (!t || t.status !== 'approved') return
+    addRecent(t.id)
     const k = 'played:' + t.id
     try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1') } catch (e) {}
     supabase.rpc('track_song', { p_song: t.id, p_kind: 'play' }).then(({ error }) => { if (error) console.error('count failed', error.message) })
   }
 
-  function onEnded() {
+  async function onEnded() {
     const a = audioRef.current
     if (repeat === 'one') { a.currentTime = 0; a.play().catch(() => {}); return }
     if (idxRef.current + 1 < queueRef.current.length) return step(1)
     if (repeat === 'all' && queueRef.current.length) { idxRef.current = 0; return startTrack(queueRef.current[0]) }
+    if (autoRef.current) {
+      await refill()
+      if (idxRef.current + 1 < queueRef.current.length) return step(1)
+    }
     setPlaying(false)
   }
 
@@ -205,6 +236,7 @@ export default function PlayerProvider({ children }) {
               <button className="pskip big" onClick={() => step(1)} disabled={qi.i >= qi.n - 1 && repeat !== 'all'} aria-label="Next song">⏭</button>
               <button className="pill" onClick={() => setRepeat(nextRepeat)} aria-pressed={repeat !== 'off'}>{repeatLabel}</button>
             </div>
+            <div className="pmain"><button className="pill" onClick={() => setAutoplay(!autoplay)} aria-pressed={autoplay}>Keep playing when the list ends: {autoplay ? 'on' : 'off'}</button></div>
             <label className="pvol">Volume
               <input className="prange" type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
             </label>
