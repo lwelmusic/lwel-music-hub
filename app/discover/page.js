@@ -16,9 +16,14 @@ export default function Discover() {
   const [shown, setShown] = useState(PAGE)
 
   useEffect(() => {
-    setQ(new URLSearchParams(window.location.search).get('q') || '')
+    const sp = new URLSearchParams(window.location.search)
+    setQ(sp.get('q') || '')
+    if (['az', 'new', 'popular'].includes(sp.get('sort'))) setSort(sp.get('sort'))
+    const onSearch = (e) => { setQ(e.detail.q || ''); setShown(PAGE) }
+    window.addEventListener('lwel-search', onSearch)
     supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,language,plays,created_at,profiles(display_name),categories(name)')
       .eq('status', 'approved').limit(1000).then(({ data }) => setSongs(data || []))
+    return () => window.removeEventListener('lwel-search', onSearch)
   }, [])
 
   const cats = useMemo(() => ['All', ...new Set((songs || []).map((s) => s.categories?.name).filter(Boolean))].sort((a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b))), [songs])

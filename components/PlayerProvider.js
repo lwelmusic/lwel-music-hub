@@ -268,13 +268,23 @@ export default function PlayerProvider({ children }) {
               {cover ? <img className="pcover" src={cover} alt="" /> : <span className="pcover ph">♪</span>}
               <span className="ptxt"><b>{track.title}</b><small>{track.artist}{qi.n > 1 ? ` · ${qi.i + 1} of ${qi.n}` : ''}</small></span>
             </button>
-            <div className="pctl">
-              <button className="pskip" onClick={() => step(-1)} disabled={qi.i <= 0} aria-label="Previous song">⏮</button>
-              <button className="pbtn" onClick={togglePause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-              <button className="pskip" onClick={() => step(1)} disabled={qi.i >= qi.n - 1 && repeat !== 'all'} aria-label="Next song">⏭</button>
+            <div className="pcenter">
+              <div className="pctl">
+                <button className="pskip" onClick={() => step(-1)} disabled={qi.i <= 0} aria-label="Previous song">⏮</button>
+                <button className="pbtn" onClick={togglePause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+                <button className="pskip" onClick={() => step(1)} disabled={qi.i >= qi.n - 1 && repeat !== 'all'} aria-label="Next song">⏭</button>
+              </div>
+              <div className="pseek">
+                <span>{fmt(time)}</span>
+                <input className="prange" type="range" min={0} max={dur || 0} step="1" value={Math.min(time, dur || 0)} onChange={seek} aria-label="Seek" />
+                <span>{fmt(dur)}</span>
+              </div>
             </div>
-            <button className="pskip qopen" onClick={() => setExpanded(true)} aria-label="Show the up next list">☰{upnext.length > 0 ? <sup>{upnext.length}</sup> : null}</button>
-            <button className="pclose" onClick={close} aria-label="Stop and close the player">✕</button>
+            <div className="pright">
+              <input className="prange vol" type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Volume" />
+              <button className="pskip qopen" onClick={() => setExpanded(true)} aria-label="Show the up next list">☰{upnext.length > 0 ? <sup>{upnext.length}</sup> : null}</button>
+              <button className="pclose" onClick={close} aria-label="Stop and close the player">✕</button>
+            </div>
           </div>
         </div>
       )}

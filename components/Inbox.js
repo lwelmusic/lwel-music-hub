@@ -24,7 +24,7 @@ export default function Inbox() {
   if (!rows || rows.length === 0) return null
   const unread = rows.filter((m) => !m.read_at).length
   return (
-    <section>
+    <section id="messages" style={{ scrollMarginTop: 90 }}>
       <h2>Messages from LWEL {unread > 0 && <span className="badge">{unread} new</span>}</h2>
       {rows.map((m) => (
         <div className={'item' + (m.read_at ? '' : ' unread')} key={m.id}>
