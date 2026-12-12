@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
+import AccountMenu from './AccountMenu'
 
 const ICONS = {
   home: ['M3 11l9-8 9 8', 'M5 10v10h5v-6h4v6h5V10'],
@@ -11,6 +12,7 @@ const ICONS = {
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
   heart: ['M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z'],
   clock: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M12 7v5l3 2'],
+  logout: ['M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4', 'M16 17l5-5-5-5', 'M21 12H9'],
   user: ['M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2', 'M12 11a4 4 0 100-8 4 4 0 000 8z'],
   shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
   login: ['M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4', 'M10 17l5-5-5-5', 'M15 12H3'],
@@ -45,7 +47,7 @@ export default function Nav() {
   useEffect(() => {
     if (!user) { setMe(null); setUnread(0); return }
     let t
-    supabase.from('profiles').select('role,display_name,avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
+    supabase.from('profiles').select('role,display_name,avatar_url,profile_type').eq('id', user.id).maybeSingle().then(({ data }) => {
       setMe(data || null)
       if (!data || data.role === 'admin') return
       const count = () => supabase.from('messages').select('id', { count: 'exact', head: true }).is('read_at', null).then(({ count: c }) => setUnread(c || 0))
@@ -59,6 +61,8 @@ export default function Nav() {
   const on = (href) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
   const account = user ? (admin ? ['Administrator', '/admin', 'shield'] : ['My dashboard', '/dashboard', 'user']) : null
   const bell = admin ? '/admin' : '/dashboard#messages'
+
+  async function signOut() { await supabase.auth.signOut(); router.push('/') }
 
   function search(e) {
     e.preventDefault()
@@ -88,9 +92,7 @@ export default function Nav() {
               <Link href={bell} className="tb-bell" aria-label={unread > 0 ? `${unread} new messages` : 'Messages'}>
                 <Icon name="bell" />{unread > 0 ? <span className="dotbadge">{unread}</span> : null}
               </Link>
-              <Link href={account[1]} className="tb-avatar" aria-label={account[0]}>
-                {me?.avatar_url ? <img src={me.avatar_url} alt="" /> : <span>{(me?.display_name || '?').charAt(0)}</span>}
-              </Link>
+              <AccountMenu user={user} me={me} unread={unread} />
             </>
           ) : (
             <>
@@ -124,6 +126,7 @@ export default function Nav() {
             </>
           )}
           <Link href="/p/about" className={'side-link' + (on('/p/about') ? ' on' : '')}><Icon name="info" />About LWEL</Link>
+          {user && <button className="side-link" onClick={signOut}><Icon name="logout" />Sign out</button>}
         </nav>
       </aside>
 
@@ -133,7 +136,7 @@ export default function Nav() {
           <div className="mb-acct">
             <Link href="/discover" className="icon-btn" aria-label="Search"><Icon name="search" /></Link>
             {account ? (
-              <Link className="btn ghost small-btn" href={account[1]}>{account[0]}{unread > 0 ? <span className="badge">{unread}</span> : null}</Link>
+              <AccountMenu user={user} me={me} unread={unread} />
             ) : (
               <>
                 <Link className="small-link" href="/login">Sign in</Link>

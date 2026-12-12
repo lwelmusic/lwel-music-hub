@@ -19,6 +19,7 @@ export default function Discover() {
     const sp = new URLSearchParams(window.location.search)
     setQ(sp.get('q') || '')
     if (['az', 'new', 'popular'].includes(sp.get('sort'))) setSort(sp.get('sort'))
+    if (sp.get('cat')) setCat(sp.get('cat'))
     const onSearch = (e) => { setQ(e.detail.q || ''); setShown(PAGE) }
     window.addEventListener('lwel-search', onSearch)
     supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,language,plays,created_at,profiles(display_name),categories(name)')

@@ -8,7 +8,7 @@ const COLORS = [['#2f6bff', '#22d3ee'], ['#7ac943', '#22d3ee'], ['#b366ff', '#2f
 const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
 
-export default function SongCard({ song, queue }) {
+export default function SongCard({ song, queue, meta }) {
   const player = usePlayer()
   const c = COLORS[(song.id.charCodeAt(0) + song.id.charCodeAt(1)) % COLORS.length]
   const artist = song.profiles?.display_name || 'Unknown artist'
@@ -33,6 +33,7 @@ export default function SongCard({ song, queue }) {
       <div>
         <h3><Link href={`/song/${song.id}`}>{song.title}</Link></h3>
         <small><Link href={`/artist/${song.owner_id}`}>{artist}</Link></small>
+        {meta && <small className="muted meta">{meta}</small>}
       </div>
     </article>
   )

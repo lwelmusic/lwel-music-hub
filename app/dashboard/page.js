@@ -63,6 +63,17 @@ export default function Dashboard() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis) }
   }, [uid])
 
+  useEffect(() => {
+    if (!p) return
+    const run = () => {
+      if (window.location.hash === '#edit') { setEditing(true); setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50) }
+      if (window.location.hash === '#account') { const el = document.getElementById('account'); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth' }) } }
+    }
+    run()
+    window.addEventListener('hashchange', run)
+    return () => window.removeEventListener('hashchange', run)
+  }, [p])
+
   async function save(e) {
     e.preventDefault()
     setMsg(''); setErr('')
@@ -213,7 +224,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <details className="acct">
+      <details className="acct" id="account">
         <summary>Account and password</summary>
         <form onSubmit={changePassword} className="narrow">
           <PasswordInput label="New password (at least 8 characters)" minLength={8} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
