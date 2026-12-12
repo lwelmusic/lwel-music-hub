@@ -6,17 +6,26 @@ import { supabase } from '../../../lib/supabase'
 import { usePlayer } from '../../../components/PlayerProvider'
 import { SITE_URL } from '../../../lib/site'
 import HeartButton from '../../../components/HeartButton'
+import PageHead from '../../../components/PageHead'
+import TrackList from '../../../components/TrackList'
+import HRow from '../../../components/HRow'
+import SongCard from '../../../components/SongCard'
+
+const SEL = 'id,title,owner_id,cover_key,audio_key,plays,profiles(display_name)'
+const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const az = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
 
 export default function SongClient() {
   const { id } = useParams()
   const player = usePlayer()
   const [s, setS] = useState(undefined)
+  const [more, setMore] = useState([])
+  const [similar, setSimilar] = useState([])
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    supabase.from('songs').select('*, profiles(display_name), categories(name)').eq('id', id).maybeSingle()
-      .then(({ data }) => setS(data))
+    supabase.from('songs').select('*, profiles(display_name), categories(name)').eq('id', id).maybeSingle().then(({ data }) => setS(data))
   }, [id])
 
   useEffect(() => {
@@ -35,24 +44,30 @@ export default function SongClient() {
     supabase.rpc('track_song', { p_song: id, p_kind: 'view' }).then(({ error }) => { if (error) console.error('count failed', error.message) })
   }, [s, id])
 
-  if (s === undefined) return <p className="muted">Loading…</p>
-  if (s === null) return <p className="muted">Song not found. <Link href="/" className="link">Back to music</Link></p>
+  useEffect(() => {
+    if (!s || s.status !== 'approved') return
+    supabase.from('songs').select(SEL).eq('status', 'approved').eq('owner_id', s.owner_id).neq('id', s.id)
+      .then(({ data }) => setMore((data || []).sort(az)))
+    if (s.category_id) {
+      supabase.from('songs').select(SEL).eq('status', 'approved').eq('category_id', s.category_id).neq('owner_id', s.owner_id)
+        .order('plays', { ascending: false }).limit(12).then(({ data }) => setSimilar(data || []))
+    }
+  }, [s?.id, s?.owner_id, s?.category_id, s?.status])
 
-  const cover = s.cover_key ? supabase.storage.from('covers').getPublicUrl(s.cover_key).data.publicUrl : null
+  if (s === undefined) return <p className="muted">Loading…</p>
+  if (s === null) return <p className="muted">Song not found. <Link href="/discover" className="link">Browse all music</Link></p>
+
+  const cover = coverUrl(s.cover_key)
   const artist = s.profiles?.display_name || 'LWEL'
-  const now = player.track?.id === s.id && player.playing
   const me = { id: s.id, title: s.title, artist, audio_key: s.audio_key, cover, status: s.status }
+  const now = player.track?.id === s.id && player.playing
 
   async function playHere() {
     if (player.track?.id === s.id) return player.play(me)
-    const { data } = await supabase.from('songs').select('id,title,owner_id,cover_key,audio_key,profiles(display_name)')
-      .eq('status', 'approved').eq('owner_id', s.owner_id).neq('id', s.id).not('audio_key', 'is', null)
-    const others = (data || []).sort((x, y) => x.title.localeCompare(y.title, undefined, { sensitivity: 'base' }))
-      .map((x) => ({ id: x.id, title: x.title, artist: x.profiles?.display_name || 'LWEL', audio_key: x.audio_key,
-        cover: x.cover_key ? supabase.storage.from('covers').getPublicUrl(x.cover_key).data.publicUrl : null, status: 'approved' }))
+    const others = [...more].filter((x) => x.audio_key).sort(az)
+      .map((x) => ({ id: x.id, title: x.title, artist: x.profiles?.display_name || 'LWEL', audio_key: x.audio_key, cover: coverUrl(x.cover_key), status: 'approved' }))
     player.playQueue([me, ...others], 0)
   }
-
   async function download() {
     setBusy(true)
     const name = (s.title + ' - ' + artist + '.mp3').replace(/[\\/:*?"<>|]/g, '')
@@ -66,35 +81,51 @@ export default function SongClient() {
   const share = () => window.open('https://wa.me/?text=' + encodeURIComponent(s.title + ' on LWEL Music Hub ' + shareUrl()))
   const copy = async () => { try { await navigator.clipboard.writeText(shareUrl()); setCopied(true) } catch (e) {} }
 
+  const meta = (
+    <>
+      <Link href={`/artist/${s.owner_id}`} className="link"><b>{artist}</b></Link>
+      {s.categories?.name ? ' · ' + s.categories.name : ''}{s.language ? ' · ' + s.language : ''}
+      {s.release_date ? ' · ' + new Date(s.release_date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''}
+      <div className="muted small stat-line">{(s.views ?? 0).toLocaleString()} views · {(s.plays ?? 0).toLocaleString()} plays · {(s.downloads ?? 0).toLocaleString()} downloads</div>
+    </>
+  )
+
   return (
     <>
-      <Link href="/" className="back">‹ All music</Link>
-      <div className="songhead">
-        {cover && !player.dataSaver ? <img className="songcover" src={cover} alt="" /> : <div className="songcover ph">{s.title.charAt(0)}</div>}
-        <div>
-          <h1>{s.title}</h1>
-          <p className="by">
-            <Link href={`/artist/${s.owner_id}`} className="link">{artist}</Link>
-            {s.categories?.name ? ' · ' + s.categories.name : ''}
-            {s.language ? ' · ' + s.language : ''}
-          </p>
-          {s.status !== 'approved' && <p className="note">Status: {s.status}. Only you and LWEL can see this song.{s.rejection_reason ? ' Reason: ' + s.rejection_reason : ''}</p>}
-          <div className="acts">
-            {s.audio_key
-              ? <button className="btn" onClick={playHere}>{now ? '❚❚ Pause' : '▶ Play'}</button>
-              : <p className="muted">No audio file yet.</p>}
-            {s.audio_key && player.track && player.track.id !== s.id && <button className="btn ghost" onClick={() => player.addNext(me)}>Play next</button>}
-            {s.audio_key && <button className="btn ghost" onClick={download} disabled={busy}>{busy ? 'Preparing…' : 'Download MP3'}</button>}
-            <HeartButton id={s.id} label />
-            <button className="btn ghost" onClick={share}>Share on WhatsApp</button>
-            <button className="btn ghost" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</button>
-          </div>
-          <p className="muted small">The music keeps playing while you browse other pages, and the next song starts by itself.</p>
-          <p className="muted">{s.views ?? 0} views · {s.plays ?? 0} plays · {s.downloads ?? 0} downloads</p>
+      <PageHead kicker="Song" title={s.title} art={!player.dataSaver ? cover : null} letter={s.title.charAt(0)} meta={meta}>
+        {s.status !== 'approved' && <p className="note">Status: {s.status}. Only you and LWEL can see this song.{s.rejection_reason ? ' Reason: ' + s.rejection_reason : ''}</p>}
+        <div className="acts">
+          {s.audio_key ? <button className="btn" onClick={playHere}>{now ? '❚❚ Pause' : '▶ Play'}</button> : <span className="muted">No audio file yet.</span>}
+          <HeartButton id={s.id} label />
+          {s.audio_key && <button className="btn ghost" onClick={download} disabled={busy}>{busy ? 'Preparing…' : 'Download MP3'}</button>}
+          {s.audio_key && player.track && player.track.id !== s.id && <button className="btn ghost" onClick={() => player.addNext(me)}>Play next</button>}
+          <button className="btn ghost" onClick={share}>Share on WhatsApp</button>
+          <button className="btn ghost" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</button>
         </div>
-      </div>
-      {s.description && <p>{s.description}</p>}
-      {s.credits && <p className="muted">Credits: {s.credits}</p>}
+      </PageHead>
+
+      {(s.description || s.credits) && (
+        <section className="sec first">
+          <div className="sec-head"><h2>About this song</h2></div>
+          {s.description && <p className="prose">{s.description}</p>}
+          {s.credits && <p className="muted prose">Credits: {s.credits}</p>}
+        </section>
+      )}
+
+      {more.length > 0 && (
+        <section className="sec">
+          <div className="sec-head"><h2>More from {artist}</h2><Link className="seeall" href={`/artist/${s.owner_id}`}>View profile</Link></div>
+          <TrackList songs={more} showArtist={false} />
+        </section>
+      )}
+
+      {similar.length > 0 && (
+        <section className="sec">
+          <div className="sec-head"><h2>You may also like</h2><p className="muted small">More {s.categories?.name || 'music'}</p></div>
+          <HRow label="Similar songs">{similar.map((x) => <SongCard key={x.id} song={x} queue={similar} />)}</HRow>
+        </section>
+      )}
+
       <ReportForm songId={s.id} songTitle={s.title} />
     </>
   )
