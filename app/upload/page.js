@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import { uploadFile, friendlyError } from '../../lib/media'
+import { generateCover } from '../../lib/coverArt'
 
 async function toSquareJpeg(file, size = 600) {
   const bmp = await createImageBitmap(file)
@@ -41,6 +42,9 @@ export default function Upload() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [prof, setProf] = useState(null)
+  const [autoCover, setAutoCover] = useState(true)
+  const [preview, setPreview] = useState(null)
   const [done, setDone] = useState(null)
   const [auto, setAuto] = useState(true)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -49,14 +53,28 @@ export default function Upload() {
     supabase.auth.getSession().then(async ({ data }) => {
       const u = data.session?.user
       if (!u) return router.push('/login')
-      const { data: p } = await supabase.from('profiles').select('role,suspended').eq('id', u.id).single()
+      const { data: p } = await supabase.from('profiles').select('role,suspended,display_name,avatar_url').eq('id', u.id).single()
       if (p?.role === 'admin') return router.push('/admin')
       if (p?.suspended) setBlocked('Your account is suspended, so you cannot upload songs. Please contact LWEL.')
+      setProf(p)
       setUid(u.id)
     })
     supabase.from('categories').select('*').order('name').then(({ data }) => setCats(data || []))
     supabase.from('site_content').select('value').eq('key', 'auto_publish').maybeSingle().then(({ data }) => setAuto(data?.value === 'on'))
   }, [router])
+
+  useEffect(() => {
+    if (!autoCover || cover || !f.title.trim() || !prof) { setPreview(null); return }
+    let dead = false
+    const t = setTimeout(async () => {
+      try {
+        const catName = cats.find((c) => String(c.id) === String(f.category_id))?.name
+        const blob = await generateCover({ title: f.title.trim(), artist: prof.display_name, photoUrl: prof.avatar_url, meaning: [f.description, catName].filter(Boolean).join(' '), size: 480 })
+        if (!dead && blob) setPreview((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob) })
+      } catch (e) {}
+    }, 700)
+    return () => { dead = true; clearTimeout(t) }
+  }, [autoCover, cover, f.title, f.description, f.category_id, prof, cats])
 
   async function submit(e) {
     e.preventDefault()
@@ -72,8 +90,10 @@ export default function Upload() {
       const id = crypto.randomUUID()
       audioKey = `${uid}/${id}.mp3`
       await uploadFile('audio', audioKey, audio, 'audio/mpeg', setProgress)
-      if (cover) {
-        const blob = await toSquareJpeg(cover)
+      if (cover || autoCover) {
+        const catName = cats.find((c) => String(c.id) === String(f.category_id))?.name
+        const blob = cover ? await toSquareJpeg(cover)
+          : await generateCover({ title: f.title.trim(), artist: prof?.display_name, photoUrl: prof?.avatar_url, meaning: [f.description, catName].filter(Boolean).join(' ') })
         coverKey = `${uid}/${id}.jpg`
         await uploadFile('covers', coverKey, blob, 'image/jpeg')
       }
@@ -114,6 +134,13 @@ export default function Upload() {
           <label>Song title<input required value={f.title} onChange={set('title')} /></label>
           <label>Audio file (MP3, up to 20 MB)<input type="file" accept=".mp3,audio/mpeg" required onChange={(e) => setAudio(e.target.files?.[0] || null)} /></label>
           <label>Cover picture (optional, square works best)<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} /></label>
+          {!cover && (
+            <div className="autocover">
+              <label className="check"><input type="checkbox" checked={autoCover} onChange={(e) => setAutoCover(e.target.checked)} /><span>No cover picture? Create one for me from the song title and my profile picture.</span></label>
+              {autoCover && preview && <img className="autocover-img" src={preview} alt="Preview of the cover that will be created" />}
+              {autoCover && !prof?.avatar_url && <p className="muted small">Tip: add a profile picture in your dashboard and it will appear on your covers.</p>}
+            </div>
+          )}
           <label>Category
             <select value={f.category_id} onChange={set('category_id')} required>
               <option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

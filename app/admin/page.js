@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 import PasswordInput from '../../components/PasswordInput'
 import Avatar from '../../components/Avatar'
 import { toSquareJpeg, checkAudio, uploadFile, friendlyError } from '../../lib/media'
+import { generateCover } from '../../lib/coverArt'
 import { normalizePhone } from '../../lib/phone'
 import StatsChart from '../../components/StatsChart'
 import { DEFAULTS, PAGES } from '../../lib/defaults'
@@ -160,6 +161,8 @@ function Songs({ me, uploadFor, clearUpload }) {
   const [filter, setFilter] = useState('approved')
   const [editing, setEditing] = useState(null)
   const [creating, setCreating] = useState(null)
+  const [coverBusy, setCoverBusy] = useState(false)
+  const [coverNote, setCoverNote] = useState('')
   useEffect(() => { if (uploadFor) { setCreating(uploadFor); clearUpload() } }, [uploadFor, clearUpload])
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
@@ -176,6 +179,26 @@ function Songs({ me, uploadFor, clearUpload }) {
     if (error) return setErr(error.message)
     await writeLog(me, s.id, status, null)
     load()
+  }
+  async function makeMissingCovers() {
+    if (!window.confirm('Create a cover from the title and the artist profile picture for every song that has no cover?')) return
+    setCoverBusy(true); setCoverNote('Looking for songs without a cover…')
+    try {
+      const { data: list } = await supabase.from('songs').select('id,title,owner_id,description,categories(name),profiles(display_name,avatar_url)').is('cover_key', null).limit(200)
+      let done = 0
+      for (const s of list || []) {
+        const blob = await generateCover({ title: s.title, artist: s.profiles?.display_name, photoUrl: s.profiles?.avatar_url, meaning: [s.description, s.categories?.name].filter(Boolean).join(' ') })
+        const key = `${s.owner_id}/${s.id}-${Date.now()}.jpg`
+        await uploadFile('covers', key, blob, 'image/jpeg')
+        const { error } = await supabase.from('songs').update({ cover_key: key }).eq('id', s.id)
+        if (error) throw error
+        done++; setCoverNote(`Created ${done} of ${list.length}…`)
+      }
+      await writeLog(me, null, 'covers_created', 'Automatic covers created: ' + done)
+      setCoverNote(done ? `Done. ${done} cover${done === 1 ? '' : 's'} created.` : 'Every song already has a cover.')
+      load()
+    } catch (x) { setCoverNote('Stopped: ' + friendlyError(x)) }
+    setCoverBusy(false)
   }
   async function toggleFeatured(s) {
     setErr('')
@@ -195,7 +218,11 @@ function Songs({ me, uploadFor, clearUpload }) {
 
   return (
     <div>
-      <div className="acts"><button className="btn" onClick={() => { setEditing(null); setCreating(true) }}>Upload a song for an artist</button></div>
+      <div className="acts">
+        <button className="btn" onClick={() => { setEditing(null); setCreating(true) }}>Upload a song for an artist</button>
+        <button className="btn ghost" onClick={makeMissingCovers} disabled={coverBusy}>{coverBusy ? 'Creating covers…' : 'Create covers for songs that have none'}</button>
+      </div>
+      {coverNote && <p className="muted small" role="status">{coverNote}</p>}
       <label className="inline">Show
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="approved">Published</option>
@@ -405,7 +432,7 @@ function SongForm({ me, song, owner, onDone }) {
   const [progress, setProgress] = useState(0)
   useEffect(() => {
     supabase.from('categories').select('*').order('name').then(({ data }) => setCats(data || []))
-    supabase.from('profiles').select('id,display_name,role').neq('role', 'admin').order('display_name').then(({ data }) => setArtists(data || []))
+    supabase.from('profiles').select('id,display_name,role,avatar_url').neq('role', 'admin').order('display_name').then(({ data }) => setArtists(data || []))
   }, [])
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
@@ -435,6 +462,14 @@ function SongForm({ me, song, owner, onDone }) {
         await uploadFile('covers', key, blob, 'image/jpeg')
         uploaded.push(['covers', key])
         if (coverKey) old.push(['covers', coverKey])
+        coverKey = key
+      }
+      if (!cover && !coverKey) {
+        const who = artists.find((a) => a.id === f.owner_id)
+        const blob = await generateCover({ title: f.title.trim(), artist: who?.display_name, photoUrl: who?.avatar_url, meaning: [f.description, cats.find((c) => String(c.id) === String(f.category_id))?.name].filter(Boolean).join(' ') })
+        const key = `${f.owner_id}/${id}-${Date.now()}.jpg`
+        await uploadFile('covers', key, blob, 'image/jpeg')
+        uploaded.push(['covers', key])
         coverKey = key
       }
       const row = {
