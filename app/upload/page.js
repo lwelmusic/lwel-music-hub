@@ -56,6 +56,7 @@ export default function Upload() {
       const { data: p } = await supabase.from('profiles').select('role,suspended,display_name,avatar_url').eq('id', u.id).single()
       if (p?.role === 'admin') return router.push('/admin')
       if (p?.suspended) setBlocked('Your account is suspended, so you cannot upload songs. Please contact LWEL.')
+      else if (!p?.avatar_url) setBlocked('A profile picture is required before you can upload songs. It appears on your profile and on your song covers.')
       setProf(p)
       setUid(u.id)
     })
@@ -129,7 +130,7 @@ export default function Upload() {
       <Link href="/dashboard" className="back">‹ My dashboard</Link>
       <h1>Upload a song</h1>
       <p className="muted">{auto ? 'Your song is published straight away. LWEL may remove songs that break the rules or the copyright policy.' : 'Your song stays private until LWEL approves it.'}</p>
-      {blocked ? <p className="error">{blocked}</p> : (
+      {blocked ? <><p className="error">{blocked}</p>{blocked.startsWith('A profile picture') && <p><Link className="btn" href="/dashboard#edit">Add my profile picture</Link></p>}</> : (
         <form onSubmit={submit}>
           <label>Song title<input required value={f.title} onChange={set('title')} /></label>
           <label>Audio file (MP3, up to 20 MB)<input type="file" accept=".mp3,audio/mpeg" required onChange={(e) => setAudio(e.target.files?.[0] || null)} /></label>

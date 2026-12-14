@@ -13,6 +13,43 @@ import { DEFAULTS, PAGES } from '../../lib/defaults'
 
 const TABS = ['Overview', 'Review queue', 'Songs', 'Playlists', 'Users', 'Messages', 'Reports', 'Categories', 'Site content', 'Activity', 'Backup', 'Account']
 
+// Removes an account completely: its files, then the login (the database removes the profile, songs and messages with it).
+async function deleteAccount(profile, me) {
+  if (profile.id === me.id) { window.alert('You cannot delete your own account.'); return false }
+  if (profile.role === 'admin') { window.alert('Remove administrator rights first, then delete the account.'); return false }
+  const typed = window.prompt('This permanently deletes the account of "' + profile.display_name + '", all of their songs, pictures and messages. It cannot be undone.\n\nType the name exactly to confirm:')
+  if (typed === null) return false
+  if (typed.trim() !== profile.display_name.trim()) { window.alert('The name did not match, so nothing was deleted.'); return false }
+  try {
+    for (const bucket of ['audio', 'covers', 'avatars']) {
+      for (let n = 0; n < 5; n++) {
+        const { data: files } = await supabase.storage.from(bucket).list(profile.id, { limit: 1000 })
+        if (!files || files.length === 0) break
+        await supabase.storage.from(bucket).remove(files.map((f) => profile.id + '/' + f.name))
+        if (files.length < 1000) break
+      }
+    }
+    const { error } = await supabase.rpc('admin_delete_user', { p_user: profile.id })
+    if (error) throw error
+    await writeLog(me, null, 'user_deleted', 'Account deleted: ' + profile.display_name)
+    return true
+  } catch (x) {
+    window.alert('Could not delete the account: ' + friendlyError(x))
+    return false
+  }
+}
+
+// Sets a temporary password for an artist who is locked out. Passwords themselves can never be read.
+async function setTempPassword(profile, me) {
+  if (!window.confirm('Set a new temporary password for "' + profile.display_name + '"? Their old password will stop working. Do this only when they have asked you to.')) return null
+  const { data: { session } } = await supabase.auth.getSession()
+  const res = await fetch('/api/admin/password', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (session?.access_token || '') }, body: JSON.stringify({ userId: profile.id }) })
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(j.error || 'Could not set the password.')
+  await writeLog(me, null, 'password_set_by_admin', 'Temporary password set for: ' + profile.display_name)
+  return j.password
+}
+
 async function writeLog(me, songId, decision, reason) {
   await supabase.from('moderation_logs').insert({ song_id: songId, reviewer_id: me.id, decision, reason: reason || null })
 }
@@ -307,6 +344,8 @@ function Users({ me, onMessage, onUpload }) {
                 <button className="mini-btn" onClick={() => change(u, { role: u.role === 'admin' ? 'contributor' : 'admin' }, u.role === 'admin' ? 'Remove administrator rights from ' + u.display_name + '?' : 'Make ' + u.display_name + ' an administrator? They will be able to publish, delete and manage accounts.')}>
                   {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
                 </button>)}
+              {u.id !== me.id && u.role !== 'admin' && (
+                <button className="mini-btn danger" onClick={async () => { if (await deleteAccount(u, me)) load() }}>Delete</button>)}
             </td>
           </tr>))}
         </tbody></table></div>
@@ -531,6 +570,7 @@ function ProfileEditor({ me, profile, onDone, onUpload }) {
   const [avatar, setAvatar] = useState(profile.avatar_url)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [tempPw, setTempPw] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   useEffect(() => { supabase.from('profile_contacts').select('phone').eq('id', profile.id).maybeSingle().then(({ data }) => setPhone(data?.phone || '')) }, [profile.id])
 
@@ -586,12 +626,24 @@ function ProfileEditor({ me, profile, onDone, onUpload }) {
       <label>Biography<textarea rows={4} value={f.bio} onChange={set('bio')} /></label>
       {err && <p className="error" role="alert">{err}</p>}
       {msg && <p className="muted" role="status">{msg}</p>}
-      <p className="muted small">An account's email address and password are changed in Supabase, under Authentication, Users, for security reasons.</p>
+      {tempPw && (
+        <div className="note" role="status">
+          <p><b>Temporary password (shown only once):</b> <code className="pwbox">{tempPw}</code> <button type="button" className="mini-btn" onClick={() => navigator.clipboard && navigator.clipboard.writeText(tempPw)}>Copy</button></p>
+          <p className="muted small">Give it to the artist privately, for example on WhatsApp, and ask them to sign in and change it under Account and password.</p>
+        </div>
+      )}
+      <p className="muted small">Passwords can never be read by anyone. If an artist is locked out, set a temporary password below, or use Supabase, Authentication, Users, to change the email address.</p>
       <div className="acts">
         <button className="btn">Save changes</button>
         {profile.role !== 'admin' && <button type="button" className="btn ghost" onClick={() => onUpload(profile)}>Upload a song for this account</button>}
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
       </div>
+      {profile.role !== 'admin' && (
+        <div className="acts danger-zone">
+          <button type="button" className="btn ghost" onClick={async () => { setErr(''); try { const pw = await setTempPassword(profile, me); if (pw) setTempPw(pw) } catch (x) { setErr(x.message) } }}>Set a temporary password</button>
+          <button type="button" className="btn ghost danger-btn" onClick={async () => { if (await deleteAccount(profile, me)) onDone() }}>Delete this account</button>
+        </div>
+      )}
     </form>
   )
 }

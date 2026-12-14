@@ -154,12 +154,13 @@ export default function Dashboard() {
           <h1>{p.display_name}</h1>
           <p className="by">{TYPES[p.profile_type]}{p.location ? ' · ' + p.location : ''}</p>
           {bio && <p className="bio">{bio}</p>}
+          {!p.avatar_url && <p className="note warn" role="alert">A profile picture is required. Choose Edit profile, then Change photo. Until then you cannot upload songs.</p>}
           {!phone && <p className="note small">Please add your WhatsApp or phone number in Edit profile, so LWEL can reach you. Only LWEL can see it.</p>}
           <div className="acts">
             <button className="btn ghost" onClick={() => { setEditing(!editing); setMsg('') }}>{editing ? 'Close editor' : 'Edit profile'}</button>
             <Link className="btn ghost" href={`/artist/${uid}`}>View public profile</Link>
             <button className="btn ghost" onClick={shareProfile}>Share my profile</button>
-            <Link className="btn" href="/upload">Upload a new song</Link>
+            {p.avatar_url ? <Link className="btn" href="/upload">Upload a new song</Link> : <button className="btn" onClick={() => setEditing(true)}>Add a profile picture</button>}
           </div>
           {msg && <p className="ok" role="status">{msg}</p>}
         </div>

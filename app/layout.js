@@ -3,6 +3,7 @@ import Nav from '../components/Nav'
 import PlayerProvider from '../components/PlayerProvider'
 import IdleLogout from '../components/IdleLogout'
 import InstallPrompt from '../components/InstallPrompt'
+import PendingAvatar from '../components/PendingAvatar'
 import SiteFooter from '../components/SiteFooter'
 
 export const metadata = {
@@ -23,6 +24,7 @@ export default function RootLayout({ children }) {
         <PlayerProvider>
           <IdleLogout />
           <InstallPrompt />
+          <PendingAvatar />
           <div className="shell">
             <Nav />
             <div className="content">
