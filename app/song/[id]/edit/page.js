@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '../../../../lib/supabase'
 import { uploadFile, friendlyError } from '../../../../lib/media'
 import { generateCover } from '../../../../lib/coverArt'
+import { storage } from '../../../../lib/storage'
 
 async function toSquareJpeg(file, size = 600) {
   const bmp = await createImageBitmap(file)
@@ -58,7 +59,7 @@ export default function EditSong() {
       await uploadFile('covers', key, blob, 'image/jpeg')
       const { error } = await supabase.from('songs').update({ cover_key: key }).eq('id', id)
       if (error) throw error
-      if (song.cover_key) await supabase.storage.from('covers').remove([song.cover_key])
+      if (song.cover_key) await storage.from('covers').remove([song.cover_key])
       setSong({ ...song, cover_key: key })
       setCoverMsg('Your new cover is saved.')
     } catch (x) { setCoverMsg(friendlyError(x)) }
@@ -85,7 +86,7 @@ export default function EditSong() {
         const blob = await toSquareJpeg(cover)
         const key = `${uid}/${id}-${Date.now()}.jpg`
         await uploadFile('covers', key, blob, 'image/jpeg')
-        if (song.cover_key) await supabase.storage.from('covers').remove([song.cover_key])
+        if (song.cover_key) await storage.from('covers').remove([song.cover_key])
         cover_key = key
       }
       const patch = { ...f, title: f.title.trim(), category_id: f.category_id || null, release_date: f.release_date || null, cover_key }

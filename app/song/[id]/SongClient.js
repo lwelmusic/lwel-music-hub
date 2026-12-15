@@ -10,9 +10,10 @@ import PageHead from '../../../components/PageHead'
 import TrackList from '../../../components/TrackList'
 import HRow from '../../../components/HRow'
 import SongCard from '../../../components/SongCard'
+import { storage } from '../../../lib/storage'
 
 const SEL = 'id,title,owner_id,cover_key,audio_key,plays,profiles(display_name)'
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const az = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
 
 export default function SongClient() {
@@ -71,7 +72,7 @@ export default function SongClient() {
   async function download() {
     setBusy(true)
     const name = (s.title + ' - ' + artist + '.mp3').replace(/[\\/:*?"<>|]/g, '')
-    const { data, error } = await supabase.storage.from('audio').createSignedUrl(s.audio_key, 300, { download: name })
+    const { data, error } = await storage.from('audio').createSignedUrl(s.audio_key, 300, { download: name })
     setBusy(false)
     if (error || !data) return alert('Download is not available right now.')
     if (s.status === 'approved') supabase.rpc('track_song', { p_song: id, p_kind: 'download' }).then(({ error: e }) => { if (e) console.error('count failed', e.message) })

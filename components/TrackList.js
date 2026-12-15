@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import { usePlayer } from './PlayerProvider'
 import HeartButton from './HeartButton'
+import { storage } from '../lib/storage'
 
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
 
 // A numbered list of songs. Tap a number to play from that song; the list becomes the queue.

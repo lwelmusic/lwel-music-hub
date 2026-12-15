@@ -7,8 +7,9 @@ import { usePlayer } from '../../../components/PlayerProvider'
 import { SITE_URL } from '../../../lib/site'
 import PageHead from '../../../components/PageHead'
 import TrackList from '../../../components/TrackList'
+import { storage } from '../../../lib/storage'
 
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
 
 export default function PlaylistClient() {

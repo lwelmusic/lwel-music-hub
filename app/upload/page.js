@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import { uploadFile, friendlyError } from '../../lib/media'
 import { generateCover } from '../../lib/coverArt'
+import { storage } from '../../lib/storage'
 
 async function toSquareJpeg(file, size = 600) {
   const bmp = await createImageBitmap(file)
@@ -107,8 +108,8 @@ export default function Upload() {
       const { data: row } = await supabase.from('songs').select('id,status').eq('id', id).maybeSingle()
       setDone({ id, status: row?.status || 'pending' })
     } catch (x) {
-      if (audioKey) await supabase.storage.from('audio').remove([audioKey])
-      if (coverKey) await supabase.storage.from('covers').remove([coverKey])
+      if (audioKey) await storage.from('audio').remove([audioKey])
+      if (coverKey) await storage.from('covers').remove([coverKey])
       setErr(friendlyError(x))
     } finally {
       setBusy(false)

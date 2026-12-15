@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import { usePlayer } from './PlayerProvider'
 import HeartButton from './HeartButton'
+import { storage } from '../lib/storage'
 
 const COLORS = [['#2f6bff', '#22d3ee'], ['#7ac943', '#22d3ee'], ['#b366ff', '#2f6bff'], ['#22d3ee', '#7ac943']]
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
 
 export default function SongCard({ song, queue, meta }) {

@@ -9,6 +9,7 @@ import { normalizePhone } from '../../lib/phone'
 import PasswordInput from '../../components/PasswordInput'
 import { SITE_URL } from '../../lib/site'
 import StatsChart from '../../components/StatsChart'
+import { storage } from '../../lib/storage'
 
 async function toSquareJpeg(file, size = 400) {
   const bmp = await createImageBitmap(file)
@@ -99,9 +100,9 @@ export default function Dashboard() {
     try {
       const blob = await toSquareJpeg(file)
       const path = `${uid}/avatar.jpg`
-      const { error } = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
+      const { error } = await storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
       if (error) throw error
-      const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now()
+      const url = storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now()
       const { error: e2 } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', uid)
       if (e2) throw e2
       setP({ ...p, avatar_url: url })
@@ -121,8 +122,8 @@ export default function Dashboard() {
 
   async function removeSong(s) {
     if (!window.confirm('Permanently remove "' + s.title + '"? Listeners will no longer be able to play or download it.')) return
-    if (s.audio_key) await supabase.storage.from('audio').remove([s.audio_key])
-    if (s.cover_key) await supabase.storage.from('covers').remove([s.cover_key])
+    if (s.audio_key) await storage.from('audio').remove([s.audio_key])
+    if (s.cover_key) await storage.from('covers').remove([s.cover_key])
     const { error } = await supabase.from('songs').delete().eq('id', s.id)
     if (error) setErr(error.message)
     else setSongs(songs.filter((x) => x.id !== s.id))

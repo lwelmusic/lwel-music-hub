@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../../lib/supabase'
 import { usePlayer } from '../../components/PlayerProvider'
+import { storage } from '../../lib/storage'
 
 export default function Playlists() {
   const { dataSaver } = usePlayer()
@@ -25,7 +26,7 @@ export default function Playlists() {
           <article className="card" key={p.id}>
             <div className="artwrap">
               <Link href={`/playlist/${p.id}`} className="art plart" aria-label={p.title}>
-                {p.cover && !dataSaver ? <img className="coverimg" alt="" src={supabase.storage.from('covers').getPublicUrl(p.cover).data.publicUrl} /> : '♪'}
+                {p.cover && !dataSaver ? <img className="coverimg" alt="" src={storage.from('covers').getPublicUrl(p.cover).data.publicUrl} /> : '♪'}
               </Link>
             </div>
             <div><h3><Link href={`/playlist/${p.id}`}>{p.title}</Link></h3><small className="muted">{p.count} song{p.count === 1 ? '' : 's'}</small></div>

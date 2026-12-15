@@ -8,6 +8,7 @@ import ArtistSlides from '../components/ArtistSlides'
 import HRow from '../components/HRow'
 import { DEFAULTS } from '../lib/defaults'
 import { usePlayer } from '../components/PlayerProvider'
+import { storage } from '../lib/storage'
 
 const SEL = 'id,title,owner_id,cover_key,audio_key,plays,created_at,profiles(display_name)'
 const GRADS = [
@@ -15,7 +16,7 @@ const GRADS = [
   'linear-gradient(135deg,#d946ef,#f43f5e)', 'linear-gradient(135deg,#0ea5a4,#2563eb)', 'linear-gradient(135deg,#f59e0b,#ef4444)'
 ]
 const TYPES = { solo: 'Solo artist', choir: 'Choir', group: 'Singing group' }
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 const toTrack = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, cover: coverUrl(s.cover_key), status: 'approved' })
 const playsText = (n) => `${(n || 0).toLocaleString()} play${n === 1 ? '' : 's'}`
 const shortDate = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })

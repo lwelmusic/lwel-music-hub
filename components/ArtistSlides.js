@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import { usePlayer } from './PlayerProvider'
+import { storage } from '../lib/storage'
 
 const TYPES = { solo: 'Solo artist', choir: 'Choir', group: 'Singing group' }
-const coverUrl = (k) => (k ? supabase.storage.from('covers').getPublicUrl(k).data.publicUrl : null)
+const coverUrl = (k) => (k ? storage.from('covers').getPublicUrl(k).data.publicUrl : null)
 
 export default function ArtistSlides({ artists, songs }) {
   const player = usePlayer()

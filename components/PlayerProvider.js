@@ -3,12 +3,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import Link from 'next/link'
 import { supabase } from '../lib/supabase'
 import { addRecent } from '../lib/likes'
+import { storage } from '../lib/storage'
 
 const Ctx = createContext({ track: null, playing: false, play: () => {}, playQueue: () => {}, addNext: () => {}, dataSaver: false, setDataSaver: () => {} })
 export const usePlayer = () => useContext(Ctx)
 
 const trackOf = (s) => ({ id: s.id, title: s.title, artist: s.profiles?.display_name || 'LWEL', audio_key: s.audio_key, status: 'approved',
-  cover: s.cover_key ? supabase.storage.from('covers').getPublicUrl(s.cover_key).data.publicUrl : null })
+  cover: s.cover_key ? storage.from('covers').getPublicUrl(s.cover_key).data.publicUrl : null })
 const fmt = (t) => (isFinite(t) ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00')
 
 export default function PlayerProvider({ children }) {
@@ -58,7 +59,7 @@ export default function PlayerProvider({ children }) {
   const getUrl = useCallback(async (t) => {
     const c = urlCache.current[t.id]
     if (c && c.exp > Date.now()) return c.url
-    const { data } = await supabase.storage.from('audio').createSignedUrl(t.audio_key, 3600)
+    const { data } = await storage.from('audio').createSignedUrl(t.audio_key, 3600)
     if (!data?.signedUrl) return null
     urlCache.current[t.id] = { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 }
     return data.signedUrl
@@ -161,7 +162,7 @@ export default function PlayerProvider({ children }) {
     retries.current++
     const pos = a.currentTime
     delete urlCache.current[t.id]
-    const { data } = await supabase.storage.from('audio').createSignedUrl(t.audio_key, 3600)
+    const { data } = await storage.from('audio').createSignedUrl(t.audio_key, 3600)
     if (!data?.signedUrl) return
     a.src = data.signedUrl
     a.addEventListener('loadedmetadata', () => { a.currentTime = pos; a.play().catch(() => {}) }, { once: true })

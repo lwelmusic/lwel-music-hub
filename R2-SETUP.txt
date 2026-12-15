@@ -1,0 +1,32 @@
+LWEL Music Hub - Cloudflare R2 storage (optional switch)
+
+The site works exactly as before until you set NEXT_PUBLIC_R2_BUCKETS in Vercel.
+Buckets named there are stored on Cloudflare R2; any bucket not named stays on Supabase.
+
+Vercel environment variables
+  NEXT_PUBLIC_R2_BUCKETS       covers,avatars,audio          (leave empty to stay on Supabase)
+  NEXT_PUBLIC_R2_COVERS_URL    https://covers.lwelmusic.com
+  NEXT_PUBLIC_R2_AVATARS_URL   https://avatars.lwelmusic.com
+  R2_ACCOUNT_ID                (Cloudflare account ID)
+  R2_ACCESS_KEY_ID             (R2 API token, Object Read & Write)
+  R2_SECRET_ACCESS_KEY         (R2 API token secret)
+  R2_AUDIO_BUCKET              lwel-audio      (private)
+  R2_COVERS_BUCKET             lwel-covers     (public, custom domain covers.lwelmusic.com)
+  R2_AVATARS_BUCKET            lwel-avatars    (public, custom domain avatars.lwelmusic.com)
+
+CORS rules for each of the three R2 buckets (Settings > CORS policy > JSON)
+[
+  {
+    "AllowedOrigins": ["https://lwelmusic.com", "https://www.lwelmusic.com"],
+    "AllowedMethods": ["GET", "HEAD", "PUT"],
+    "AllowedHeaders": ["*"],
+    "MaxAgeSeconds": 3600
+  }
+]
+
+Supabase SQL (SQL Editor), run AFTER the switch, once the avatars are copied:
+update public.profiles
+set avatar_url = replace(avatar_url,
+  'https://gfsxqbuyjluagbrnurlm.supabase.co/storage/v1/object/public/avatars/',
+  'https://avatars.lwelmusic.com/')
+where avatar_url like 'https://gfsxqbuyjluagbrnurlm.supabase.co/storage/v1/object/public/avatars/%';

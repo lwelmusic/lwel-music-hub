@@ -10,6 +10,7 @@ import { generateCover } from '../../lib/coverArt'
 import { normalizePhone } from '../../lib/phone'
 import StatsChart from '../../components/StatsChart'
 import { DEFAULTS, PAGES } from '../../lib/defaults'
+import { storage } from '../../lib/storage'
 
 const TABS = ['Overview', 'Review queue', 'Songs', 'Playlists', 'Users', 'Messages', 'Reports', 'Categories', 'Site content', 'Activity', 'Backup', 'Account']
 
@@ -23,9 +24,9 @@ async function deleteAccount(profile, me) {
   try {
     for (const bucket of ['audio', 'covers', 'avatars']) {
       for (let n = 0; n < 5; n++) {
-        const { data: files } = await supabase.storage.from(bucket).list(profile.id, { limit: 1000 })
+        const { data: files } = await storage.from(bucket).list(profile.id, { limit: 1000 })
         if (!files || files.length === 0) break
-        await supabase.storage.from(bucket).remove(files.map((f) => profile.id + '/' + f.name))
+        await storage.from(bucket).remove(files.map((f) => profile.id + '/' + f.name))
         if (files.length < 1000) break
       }
     }
@@ -246,8 +247,8 @@ function Songs({ me, uploadFor, clearUpload }) {
   }
   async function remove(s) {
     if (!window.confirm('Permanently delete "' + s.title + '"? This cannot be undone.')) return
-    if (s.audio_key) await supabase.storage.from('audio').remove([s.audio_key])
-    if (s.cover_key) await supabase.storage.from('covers').remove([s.cover_key])
+    if (s.audio_key) await storage.from('audio').remove([s.audio_key])
+    if (s.cover_key) await storage.from('covers').remove([s.cover_key])
     const { error } = await supabase.from('songs').delete().eq('id', s.id)
     if (error) setErr(error.message)
     else load()
@@ -519,12 +520,12 @@ function SongForm({ me, song, owner, onDone }) {
         ? await supabase.from('songs').update(row).eq('id', id)
         : await supabase.from('songs').insert({ ...row, id, rights_confirmed: true })
       if (error) throw error
-      for (const [bucket, key] of old) await supabase.storage.from(bucket).remove([key])
+      for (const [bucket, key] of old) await storage.from(bucket).remove([key])
       const who = artists.find((a) => a.id === f.owner_id)?.display_name || 'artist'
       await writeLog(me, id, editing ? 'edited' : 'uploaded_for_artist', (editing ? 'Song edited by administrator' : 'Uploaded by administrator for ' + who) + ': ' + row.title)
       onDone()
     } catch (x) {
-      for (const [bucket, key] of uploaded) await supabase.storage.from(bucket).remove([key])
+      for (const [bucket, key] of uploaded) await storage.from(bucket).remove([key])
       setErr(friendlyError(x))
     } finally {
       setBusy(false)
@@ -593,9 +594,9 @@ function ProfileEditor({ me, profile, onDone, onUpload }) {
       if (!file.type.startsWith('image/')) throw new Error('Please choose a picture.')
       const blob = await toSquareJpeg(file, 400)
       const path = `${profile.id}/avatar.jpg`
-      const up = await supabase.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
+      const up = await storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
       if (up.error) throw up.error
-      const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now()
+      const url = storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now()
       const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
       if (error) throw error
       setAvatar(url); setMsg('Photo updated.')
@@ -704,7 +705,7 @@ function SiteContent({ me }) {
 
 function AudioPreview({ path }) {
   const [url, setUrl] = useState(null)
-  useEffect(() => { supabase.storage.from('audio').createSignedUrl(path, 3600).then(({ data }) => setUrl(data?.signedUrl || null)) }, [path])
+  useEffect(() => { storage.from('audio').createSignedUrl(path, 3600).then(({ data }) => setUrl(data?.signedUrl || null)) }, [path])
   return url ? <audio className="audioel" controls preload="none" src={url} /> : <p className="muted small">Loading audio…</p>
 }
 
